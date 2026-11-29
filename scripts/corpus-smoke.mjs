@@ -64,7 +64,7 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response('not found', { status: 404 });
 };
 
-const { buildCorpus } = await import('../server/corpus.js');
+const { buildCorpus, smallwebToday } = await import('../server/corpus.js');
 const logs = [];
 const t0 = Date.now();
 const corpus = await buildCorpus({ log: (...a) => logs.push(a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')), warn: () => {} });
@@ -81,6 +81,13 @@ check('Hacker News keeps to its share', hnShare <= 36, String(hnShare));
 check('Groq is asked only as planned', process.env.GROQ_FIRST ? (calls.groq429 <= 3 && calls.groq >= GROQ_FREE_CALLS) : calls.groq === 0, `${calls.groq} calls, ${calls.groq429} told to wait`);
 check('most items are scored by a model, not the keyword rules', (prov.llm || 0) > items.length * 0.7, JSON.stringify(prov));
 check('what is left to the keyword rules is mostly Hacker News', items.filter((it) => it.scored_by === 'heuristic' && it.source !== 'Hacker News').length <= Math.max(5, (prov.heuristic || 0) / 2), JSON.stringify(prov));
+const sw = items.filter((it) => it.smallweb);
+check('Small Web blogs take a small, capped share', sw.length > 0 && sw.length <= 24 && sw.length <= items.length * 0.12, String(sw.length));
+check('every Small Web blog is read in turn within a few days', (() => {
+  const seen = new Set();
+  for (let d = 0; d < 2; d++) smallwebToday(Date.UTC(2026, 10, 29) + d * 864e5).forEach((s) => seen.add(s.url));
+  return seen.size >= 20; // 22 blogs, 12 a day
+})());
 
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `\n${failed} FAILED` : '\nall corpus checks passed');

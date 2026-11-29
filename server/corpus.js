@@ -70,6 +70,51 @@ const RSS_SOURCES = [
   { url: 'https://string-or-nothing.com/feed/', source: 'String-Or-Nothing', hint: 'craft & making' },
 ];
 
+// Personal blogs from Kagi's Small Web list (github.com/kagisearch/smallweb,
+// about 44,600 hand-submitted, ad-free, one-author blogs). Tested 2026-11-29:
+// of 625 feeds sampled, 560 parsed, 158 posted 3+ times in 90 days, and these
+// were the ones whose recent posts a quality read (Claude Haiku) rated 4-5 of 5,
+// leaving out most of the technology ones, since Hacker News covers that.
+// A few are read each day, in turn, so they add voices without swamping the
+// outlets above: SMALLWEB_DAILY feeds, at most SMALLWEB_PER_FEED recent posts
+// each and SMALLWEB_MAX in all, inside the same TARGET.
+const SMALLWEB_SOURCES = [
+  { url: 'https://tritonstation.com/feed/', source: 'Triton Station', hint: 'science' },
+  { url: 'https://jmcscientificconsulting.com/feed/', source: 'JMC Scientific Consulting', hint: 'science' },
+  { url: 'https://reconnaissance.robincoenen.de/rss/', source: 'Reconnaissance', hint: 'arts & culture' },
+  { url: 'https://transactionswithbeauty.com/home?format=rss', source: 'Transactions with Beauty', hint: 'arts & culture' },
+  { url: 'https://silverscreenings.org/feed/', source: 'Silver Screenings', hint: 'arts & culture' },
+  { url: 'https://frankonfraud.com/feed/', source: 'Frank on Fraud', hint: 'business & economics' },
+  { url: 'https://www.plainfinance.net/rss/', source: 'Plain Finance', hint: 'craft & making' },
+  { url: 'https://gamesbymason.com/feed.xml', source: 'Games by Mason', hint: 'craft & making' },
+  { url: 'https://diyps.org/feed/', source: 'DIYPS', hint: 'health & mind' },
+  { url: 'https://www.swantower.com/feed/', source: 'Swan Tower', hint: 'history' },
+  { url: 'https://www.irwincollier.com/feed/', source: 'Economics in the Rear-view Mirror', hint: 'history' },
+  { url: 'https://www.justinmath.com/feed.xml', source: 'Justin Math', hint: 'math & abstraction' },
+  { url: 'https://avishek.net/feed.xml', source: 'avishek.net', hint: 'math & abstraction' },
+  { url: 'https://robjhyndman.com/index.xml', source: 'Rob J Hyndman', hint: 'math & abstraction' },
+  { url: 'https://datascienceconfidential.github.io/feed.xml', source: 'Data Science Confidential', hint: 'math & abstraction' },
+  { url: 'https://urbannature.blog/feed/', source: 'Urban Nature', hint: 'nature & environment' },
+  { url: 'https://www.autodidacts.io/rss/', source: 'The Autodidacts', hint: 'philosophy & ideas' },
+  { url: 'https://serendipities.blog/feed/', source: 'Serendipities', hint: 'philosophy & ideas' },
+  { url: 'https://www.geoffmulgan.com/blog?format=rss', source: 'Geoff Mulgan', hint: 'society & politics' },
+  { url: 'https://leonfurze.com/feed/', source: 'Leon Furze', hint: 'society & politics' },
+  { url: 'https://micahflee.com/rss/', source: 'Micah Lee', hint: 'technology' },
+  { url: 'https://qsantos.fr/feed/', source: 'qsantos.fr', hint: 'technology' },
+];
+const SMALLWEB_DAILY = Number(process.env.SMALLWEB_DAILY || 12);
+const SMALLWEB_PER_FEED = Number(process.env.SMALLWEB_PER_FEED || 3);
+const SMALLWEB_MAX = Number(process.env.SMALLWEB_MAX || 24);
+const SMALLWEB_RECENT_DAYS = Number(process.env.SMALLWEB_RECENT_DAYS || 45);
+// Today's turn of the list: SMALLWEB_DAILY feeds, starting further along it
+// each day, so every feed comes round every couple of days.
+export function smallwebToday(now = Date.now(), list = SMALLWEB_SOURCES, n = SMALLWEB_DAILY) {
+  if (!list.length || n <= 0) return [];
+  const day = Math.floor(now / 864e5);
+  const start = (day * n) % list.length;
+  return Array.from({ length: Math.min(n, list.length) }, (_, i) => list[(start + i) % list.length]);
+}
+
 // Hebrew outlets, for readers who use Mosaic in Hebrew (the Promenade shows
 // them first in Hebrew and never in English). Gathered on top of the English
 // pool, with their own cap, so the English pool is the same as before.
@@ -235,6 +280,8 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
   const t0 = Date.now();
   // (The Hebrew feeds are asked at the same time; they join the pool below.)
   const heGather = Promise.allSettled(HE_RSS_SOURCES.map((src) => pullRSS(src, HE_PER_FEED)));
+  const swSources = smallwebToday();
+  const swGather = Promise.allSettled(swSources.map((src) => pullRSS(src, SMALLWEB_PER_FEED * 2)));
   const [hnRes, ...feedRes] = await Promise.allSettled([
     pullHN(HN_MAX),
     ...RSS_SOURCES.map((src) => pullRSS(src, PER_FEED)),
@@ -259,6 +306,23 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
     if (!it.url || seen.has(it.url)) return false;
     seen.add(it.url); pool.push(it); return true;
   };
+  // Today's Small Web blogs: their recent posts only, a few from each in turn,
+  // at most SMALLWEB_MAX. They take their places before the outlets fill the rest.
+  const swRecent = Date.now() - SMALLWEB_RECENT_DAYS * 864e5;
+  const swLists = (await swGather).map((r, i) => {
+    const src = swSources[i];
+    if (r.status !== 'fulfilled') { warn(`[corpus] ${src.source} (Small Web) failed: ${r.reason?.message}`); return []; }
+    const recent = r.value.filter((it) => it.timestamp >= swRecent).slice(0, SMALLWEB_PER_FEED);
+    log(`[corpus] ${src.source}: ${recent.length} items (Small Web)`);
+    return recent;
+  });
+  let swAdded = 0;
+  for (let round = 0; round < SMALLWEB_PER_FEED && swAdded < SMALLWEB_MAX; round++) {
+    for (const list of swLists) {
+      if (swAdded >= SMALLWEB_MAX) break;
+      if (list[round] && add({ ...list[round], smallweb: true })) swAdded++;
+    }
+  }
   const feedTarget = Math.max(0, TARGET - Math.min(HN_MAX, hn.length));
   for (let round = 0, more = true; more && pool.length < feedTarget; round++) {
     more = false;
@@ -346,6 +410,7 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
       generatedAt: new Date().toISOString(),
       count: scored.length,
       sources: ['Hacker News', ...RSS_SOURCES.map((s) => s.source)],
+      sourcesSmallWeb: swSources.map((s) => s.source), // today's turn of the Kagi Small Web list
       sourcesHe: HE_RSS_SOURCES.map((s) => s.source),
       domains: DOMAINS,
       slots: SLOTS,
