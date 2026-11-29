@@ -203,6 +203,12 @@ export default function Mandala({ items, lean, setLean, held, holdKey, dev, furt
   useEffect(() => {
     if (!pinned) return undefined;
     const onDoc = (e) => {
+      // Read the path the click took, not e.target: React has often already
+      // swapped the pressed button out (Hold this opening its composer), and
+      // a detached button sits inside nothing, so the card used to close.
+      const path = e.composedPath?.() || [];
+      if (path.some((n) => n.matches?.('.tm-pop, .tm-sheet, .tm-tile'))) return;
+      if (e.target.isConnected === false) return;
       if (e.target.closest?.('.tm-pop, .tm-sheet, .tm-tile')) return;
       setPinned(null); setHolding(null);
     };

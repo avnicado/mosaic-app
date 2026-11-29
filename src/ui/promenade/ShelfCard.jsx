@@ -75,7 +75,14 @@ export function HoldComposer({ card, onCancel }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const ref = useRef(null);
-  useEffect(() => { ref.current?.focus(); }, []);
+  const formRef = useRef(null);
+  useEffect(() => {
+    // Focus, then bring the whole composer into view once it's placed (the
+    // phone sheet scrolls, and a card beside a tile is positioned after paint).
+    ref.current?.focus({ preventScroll: true });
+    const raf = requestAnimationFrame(() => formRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const submit = async (e) => {
     e?.preventDefault();
     if (!text.trim() || busy) return;
@@ -88,7 +95,7 @@ export function HoldComposer({ card, onCancel }) {
     }
   };
   return (
-    <form className="pm-hold" onSubmit={submit}>
+    <form className="pm-hold" ref={formRef} onSubmit={submit}>
       <label className="pm-hold-label" htmlFor={`hold-${card.id}`}>{t('What caught you? Put it as a question, a hunch, or “show me…”')}</label>
       <textarea id={`hold-${card.id}`} ref={ref} className="field serif pm-hold-field" rows={3} value={text}
         placeholder={holdPlaceholder(card)} onChange={(e) => setText(e.target.value)}
