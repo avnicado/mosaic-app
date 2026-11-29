@@ -394,6 +394,40 @@ export async function exaSearch(query, {
   }
 }
 
+// Marginalia: a search engine built to favour small, independent,
+// non-commercial sites (personal blogs, hobby pages, old-web essays) over the
+// big commercial pages that keyword search ranks first. Same result shape as
+// tavilySearch/exaSearch. MARGINALIA_API_KEY is optional: without one the
+// shared "public" key is used, which Marginalia rate-limits across all its
+// anonymous users, so a busy hour can answer 503/429. Marginalia gives free
+// keys for non-commercial use by email. MARGINALIA_API_URL overrides the host.
+const MARGINALIA_URL = () => (process.env.MARGINALIA_API_URL || 'https://api2.marginalia-search.com').replace(/\/$/, '');
+export const marginaliaKey = () => process.env.MARGINALIA_API_KEY || 'public';
+export function hasMarginalia() {
+  return process.env.MARGINALIA_SEARCH !== 'off';
+}
+
+export async function marginaliaSearch(query, { maxResults = 8, timeoutMs = 8_000 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const n = Math.min(Math.max(Number(maxResults) || 8, 1), 20);
+    const url = `${MARGINALIA_URL()}/search?query=${encodeURIComponent(String(query).slice(0, 300))}&count=${n}`;
+    const res = await fetch(url, { signal: ctrl.signal, headers: { 'API-Key': marginaliaKey(), accept: 'application/json' } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data?.error || data?.message || `Marginalia error ${res.status}`), { status: res.status });
+    return (data.results || []).map((r) => ({
+      title: String(r.title || ''),
+      url: String(r.url || ''),
+      snippet: String(r.description || '').replace(/\s+/g, ' ').trim().slice(0, 600),
+      score: Number(r.quality) || 0,
+      published: null,
+    })).filter((r) => /^https?:\/\//.test(r.url));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // --- URL liveness check (shared by api/checkurl.js and the dev server) ------
 // A feed item whose link 404s is worse than no item: the marginalia invariant
 // promises the reader can inspect the source. LLM-produced URLs (especially
