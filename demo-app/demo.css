@@ -1,0 +1,17 @@
+/* The whole-app demo video only: tweaks to the real app while it is filmed.
+   Views and Quests are left out of this video (they have their own), so
+   their buttons and links are hidden. Nothing here ships. */
+html.demo .vp, html.demo .vp-quiet { display: none !important; }
+html.demo a.side-link[href="#/quests"] { display: none !important; }
+/* the camera pans down the page instead of scrolling it, so the sidebar runs
+   the page's full height rather than sticking to the top */
+html.demo .sidebar { position: relative; height: auto; min-height: 100vh; }
+/* let the camera's zoom re-raster text crisply */
+html.demo #root { will-change: auto; }
+
+/* the phone scene: two phones on the paper, each the real app at phone width */
+.dm-phones { position: absolute; inset: 0; background: #efe8d8; display: flex; align-items: center; justify-content: center; gap: 120px; opacity: 0; }
+.dm-phone { position: relative; width: 390px; height: 844px; border-radius: 54px; padding: 14px; background: #1a1612;
+  box-shadow: 0 30px 80px rgba(26, 22, 18, 0.28), 0 4px 12px rgba(26, 22, 18, 0.2); transform-origin: center; }
+.dm-phone iframe { display: block; width: 390px; height: 844px; border: 0; border-radius: 40px; background: #f5f0e6; }
+.dm-flash { position: absolute; inset: 0; background: #f5f0e6; opacity: 0; }
