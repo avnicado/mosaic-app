@@ -131,6 +131,24 @@ export async function hashIncr(hash, field, by = 1, ttlSeconds = 0) {
   throw noStore();
 }
 
+// Several atomic counters in one hash, in one round trip: {field: by}.
+export async function hashIncrMany(hash, counts, ttlSeconds = 0) {
+  const fields = Object.keys(counts).filter((f) => Number(counts[f]));
+  if (!fields.length) return;
+  const mode = storeMode();
+  if (mode === 'redis') {
+    const cmds = fields.map((f) => ['HINCRBY', hash, f, String(Math.round(counts[f]))]);
+    if (ttlSeconds > 0) cmds.push(['EXPIRE', hash, String(Math.round(ttlSeconds))]);
+    await redis(cmds);
+    return;
+  }
+  if (mode === 'file') {
+    await updateFile(hash, (data) => { for (const f of fields) data[f] = String((Number(data[f]) || 0) + Math.round(counts[f])); });
+    return;
+  }
+  throw noStore();
+}
+
 export async function hashDrop(hash) {
   const mode = storeMode();
   if (mode === 'redis') { await redis([['DEL', hash]]); return; }

@@ -44,6 +44,7 @@ export async function readThread(ctx, image = null) {
   });
   const messages = image ? [{ role: 'user', content: [imageBlock(image), { type: 'text', text }] }] : null;
   const r = await callLLMJSON({
+    step: 'thread-read',
     system: CHARACTERIZE_SYSTEM,
     prompt: text,
     messages,
@@ -64,6 +65,7 @@ export async function readThread(ctx, image = null) {
 
 export async function analyzeImage(image, note = '') {
   const r = await callLLMJSON({
+    step: 'image-read',
     system: ARTIFACT_CANDIDATES_PROMPT,
     messages: [{ role: 'user', content: [imageBlock(image), { type: 'text', text: (note ? `What drew me to it: ${note}` : 'Here is the image.') + hebrewProse('"observation", each "angle" and each "question"') }] }],
     model: VISION_MODEL,
@@ -78,6 +80,7 @@ export async function analyzeImage(image, note = '') {
 export async function judgeMovement({ before, after, moved = [], closed = [], kept = [], note = '' }) {
   const fmt = (it) => `"${clip(it.title, 90)}" (${it.slot})`;
   const r = await callLLMJSON({
+    step: 'movement',
     prompt: diffPrompt({ before, after, moved: moved.map(fmt), closed: closed.map(fmt), kept: kept.map(fmt), note }),
     maxTokens: 1500,
   });

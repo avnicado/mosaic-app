@@ -138,7 +138,7 @@ Reply as the guide.${hebrewProse('"title", "reply", the learner phrases, the map
 
 // → { title, reply, learner:{...}, map:{add, focus}, find|null, question }
 export async function guideTurn(ctx, message) {
-  const r = await callLLMJSON({ system: GUIDE_SYSTEM, prompt: guidePrompt(ctx, message), maxTokens: 1800 });
+  const r = await callLLMJSON({ step: 'quest-guide', system: GUIDE_SYSTEM, prompt: guidePrompt(ctx, message), maxTokens: 1800 });
   const l = r.learner || {};
   const f = r.find && typeof r.find === 'object' && str(r.find.what) ? r.find : null;
   return {
@@ -226,12 +226,12 @@ export async function findWorks(ctx, need, exclude = []) {
   const rounds = inHebrew() ? ['he', 'en', 'en'] : ['en', 'en'];
   for (let round = 0; round < rounds.length && out.length < need.count; round++) {
     const lang = rounds[round];
-    const { query } = await callLLMJSON({ prompt: queryPrompt(ctx, need, tried, lang), maxTokens: 500 });
+    const { query } = await callLLMJSON({ step: 'quest-query', prompt: queryPrompt(ctx, need, tried, lang), maxTokens: 500 });
     if (!query || !String(query).trim()) { if (lang === 'he') continue; break; }
     tried.push(String(query));
     const results = (await search(String(query))).filter((r) => !ex.has(r.url) && (lang !== 'he' || isHebrewItem(r)));
     if (!results.length) continue;
-    const sel = await callLLMJSON({ prompt: selectPrompt(ctx, need, results, need.count - out.length), maxTokens: 1800 });
+    const sel = await callLLMJSON({ step: 'quest-select', prompt: selectPrompt(ctx, need, results, need.count - out.length), maxTokens: 1800 });
     for (const p of Array.isArray(sel.picks) ? sel.picks : []) {
       const match = results.find((r) => r.url === p.url) || results.find((r) => p.url && (r.url.startsWith(p.url) || String(p.url).startsWith(r.url)));
       if (!match || ex.has(match.url)) continue; // not a real result, or a repeat: dropped

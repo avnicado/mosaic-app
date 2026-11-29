@@ -8,7 +8,7 @@ import { normalizeField, normalizeTopics, normalizeMediaType } from '../media.js
 
 export async function tagItems(items, vocab = []) {
   if (!items.length) return [];
-  const out = await callLLMJSON({ prompt: tagItemsPrompt(items, vocab), maxTokens: 400 + 90 * items.length });
+  const out = await callLLMJSON({ step: 'tags', prompt: tagItemsPrompt(items, vocab), maxTokens: 400 + 90 * items.length });
   const tags = Array.isArray(out?.tags) ? out.tags : Array.isArray(out) ? out : [];
   return items.map((it, k) => {
     const t = tags.find((x) => Number(x?.i) === k + 1) || tags[k] || {};

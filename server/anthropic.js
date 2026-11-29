@@ -20,7 +20,7 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 
-export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
+export const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-5-5';
 
 export const hasAnthropicKey = () => !!process.env.ANTHROPIC_API_KEY;
 export const anthropicModel = () => String(process.env.ANTHROPIC_MODEL || '').trim() || DEFAULT_ANTHROPIC_MODEL;
@@ -105,6 +105,26 @@ export function toAnthropicMessages(messages) {
   return { system, messages: out };
 }
 
+// Billed tokens per model for one response, for the usage log. When a
+// server-side fallback ran, each model's share comes from usage.iterations;
+// otherwise it is the top-level usage, billed at the model that answered.
+// Thinking tokens are part of output_tokens.
+const tokensOf = (u, model) => ({
+  model,
+  input: Number(u?.input_tokens) || 0,
+  output: Number(u?.output_tokens) || 0,
+  cacheRead: Number(u?.cache_read_input_tokens) || 0,
+  cacheWrite: Number(u?.cache_creation_input_tokens) || 0,
+});
+function usageParts(res, requested) {
+  const its = Array.isArray(res.usage?.iterations) ? res.usage.iterations : [];
+  if (its.some((it) => it?.type === 'fallback_message')) {
+    return its.filter((it) => it?.type === 'message' || it?.type === 'fallback_message')
+      .map((it) => tokensOf(it, it.model || requested));
+  }
+  return [tokensOf(res.usage, res.model || requested)];
+}
+
 const FINISH = { end_turn: 'stop', stop_sequence: 'stop', max_tokens: 'length', refusal: 'content_filter' };
 
 // → { ok: true, json } in the OpenAI completion shape, or
@@ -135,9 +155,10 @@ export async function anthropicComplete({ messages, max_tokens, reasoning_effort
       ? await api.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks })
       : await api.messages.create(params);
 
+    const usage = usageParts(res, model);
     if (res.stop_reason === 'refusal') {
       const why = res.stop_details?.category ? ` (${res.stop_details.category})` : '';
-      return { ok: false, status: 422, message: `Claude declined this request${why}.` };
+      return { ok: false, status: 422, message: `Claude declined this request${why}.`, usage };
     }
     const text = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     return {
@@ -152,8 +173,10 @@ export async function anthropicComplete({ messages, max_tokens, reasoning_effort
           prompt_tokens: res.usage?.input_tokens ?? 0,
           completion_tokens: res.usage?.output_tokens ?? 0,
           cache_read_tokens: res.usage?.cache_read_input_tokens ?? 0,
+          cache_write_tokens: res.usage?.cache_creation_input_tokens ?? 0,
         },
       },
+      usage,
     };
   } catch (e) {
     if (e instanceof Anthropic.APIConnectionTimeoutError) return { ok: false, status: 504, message: 'Claude timed out.' };

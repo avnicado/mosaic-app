@@ -25,10 +25,18 @@ stay under the Hobby plan's 12-function limit). Without Upstash env vars the rec
 
 **Claude as the model.** Set `ANTHROPIC_API_KEY` (a Claude Console key) and
 every model call goes to Claude through the Anthropic API (`server/anthropic.js`,
-default model `claude-opus-5-5`, change it with `ANTHROPIC_MODEL`). Groq then
-becomes the backup: a call Claude can't answer (error, timeout, refusal) goes to
-Groq if `GROQ_API_KEY` is set. With no Anthropic key, Groq answers as before.
+default model `claude-haiku-5-5` at low effort, change it with `ANTHROPIC_MODEL`).
+Groq then becomes the backup: a call Claude can't answer (error, timeout, refusal)
+goes to Groq if `GROQ_API_KEY` is set. With no Anthropic key, Groq answers as before.
 This works the same on Vercel and locally.
+
+**Token use and cost.** Every model call writes one `[llm-usage]` line to the
+server log (on Vercel: the project's Logs, search `llm-usage`) with the backend,
+model, pipeline step, input, output and cache tokens, estimated USD and time,
+and adds to a running total in the store (`server/usage.js`). Signed in as the
+owner, open `/api/usage` (or `/api/usage?days=7`) for totals by day, model and
+step. Only counts are kept: never the prompt, the reply, the address or the key.
+Groq is logged at $0; models missing from the price table show `usd: null`.
 
 **Claude Code fallback (local only).** If Groq is missing, down or rate-limited, the
 local server answers with `claude -p --model sonnet` (the Claude Code CLI on this

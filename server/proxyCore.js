@@ -13,6 +13,7 @@
 
 import { claudeComplete, claudeForced, claudeFallbackOn, claudeModel } from './claudeCli.js';
 import { anthropicComplete, hasAnthropicKey, anthropicModel } from './anthropic.js';
+import { recordUsage, cleanStep } from './usage.js';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -75,10 +76,14 @@ export function llmBackends() {
   };
 }
 
-async function viaClaude(messages, why) {
+async function viaClaude(messages, why, step = null) {
+  const t0 = Date.now();
   try {
     console.warn(`[llm] using claude -p (${claudeModel()}) — ${why}`);
-    return { status: 200, json: await claudeComplete({ messages }) };
+    const json = await claudeComplete({ messages });
+    // The local CLI reports no token counts; log the call alone.
+    await recordUsage({ backend: 'claude-cli', step, parts: [{ model: claudeModel(), input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }], ms: Date.now() - t0 });
+    return { status: 200, json };
   } catch (e) {
     console.error('[llm] claude -p failed:', e.message);
     return { status: 502, json: { error: { type: 'claude_cli_error', message: e.message } } };
@@ -89,7 +94,12 @@ async function viaClaude(messages, why) {
 // request is wrong"): auth/billing, rate limits, and server-side failures.
 const GROQ_DOWN = (status) => status === 401 || status === 403 || status === 429 || status >= 500;
 
+// handleLLM(body, caller): `caller` is the client IP for /api/llm (rate
+// limit) or a server caller's name ('views', 'corpus-build', …). The usage
+// log's step is the browser's body.step, else the server caller's name.
 export async function handleLLM(body, ip) {
+  // (IP addresses never pass cleanStep; 'unknown' is the no-IP placeholder.)
+  const step = cleanStep(body?.step) || (ip !== 'unknown' && cleanStep(ip)) || 'browser';
   if (rateLimited(ip)) {
     return {
       status: 429,
@@ -106,24 +116,27 @@ export async function handleLLM(body, ip) {
     return { status: 400, json: { error: { type: 'bad_request', message: 'messages must be a non-empty array.' } } };
   }
 
-  if (claudeForced()) return viaClaude(messages, 'LLM_BACKEND=claude');
+  if (claudeForced()) return viaClaude(messages, 'LLM_BACKEND=claude', step);
 
   // Claude first when the server has an Anthropic key; Groq (then the local
   // CLI) only when Claude can't answer this one.
   if (hasAnthropicKey()) {
+    const t0 = Date.now();
     const r = await anthropicComplete({ messages, max_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP), reasoning_effort });
+    // Billed whether it answered or declined; errors and timeouts bill nothing.
+    if (r.usage) await recordUsage({ backend: 'anthropic', step, parts: r.usage, ms: Date.now() - t0, status: r.ok ? 200 : r.status });
     if (r.ok) return { status: 200, json: r.json };
     if (hasGroqKey()) {
       console.warn(`[llm] Claude ${r.status}, using Groq: ${String(r.message).slice(0, 160)}`);
     } else if (claudeFallbackOn()) {
-      return viaClaude(messages, `Claude API ${r.status}: ${String(r.message).slice(0, 80)}`);
+      return viaClaude(messages, `Claude API ${r.status}: ${String(r.message).slice(0, 80)}`, step);
     } else {
       return { status: r.status, json: { error: { type: 'anthropic_error', message: r.message } } };
     }
   }
 
   if (!hasGroqKey()) {
-    if (claudeFallbackOn()) return viaClaude(messages, 'no GROQ_API_KEY');
+    if (claudeFallbackOn()) return viaClaude(messages, 'no GROQ_API_KEY', step);
     return {
       status: 503,
       json: { error: { type: 'no_api_key', message: 'GROQ_API_KEY is not configured on the server.' } },
@@ -143,6 +156,7 @@ export async function handleLLM(body, ip) {
     forward.reasoning_effort = reasoning_effort;
   }
 
+  const t0 = Date.now();
   try {
     const res = await fetch(GROQ_URL, {
       method: 'POST',
@@ -153,11 +167,17 @@ export async function handleLLM(body, ip) {
       body: JSON.stringify(forward),
     });
     const json = await res.json().catch(() => ({ error: { message: `Groq returned ${res.status} with a non-JSON body` } }));
-    if (GROQ_DOWN(res.status) && claudeFallbackOn()) return viaClaude(messages, `Groq ${res.status}: ${json?.error?.message?.slice(0, 80) || ''}`);
+    if (res.ok && json?.usage) {
+      await recordUsage({
+        backend: 'groq', step, ms: Date.now() - t0,
+        parts: [{ model: json.model || model, input: Number(json.usage.prompt_tokens) || 0, output: Number(json.usage.completion_tokens) || 0, cacheRead: 0, cacheWrite: 0 }],
+      });
+    }
+    if (GROQ_DOWN(res.status) && claudeFallbackOn()) return viaClaude(messages, `Groq ${res.status}: ${json?.error?.message?.slice(0, 80) || ''}`, step);
     return { status: res.status, json };
   } catch (e) {
     console.error('[llm upstream error]', e?.name, e?.message, e?.cause?.code || e?.cause?.message || '');
-    if (claudeFallbackOn()) return viaClaude(messages, `Groq unreachable: ${e.message}`);
+    if (claudeFallbackOn()) return viaClaude(messages, `Groq unreachable: ${e.message}`, step);
     return { status: 502, json: { error: { type: 'upstream_error', message: e.message } } };
   }
 }

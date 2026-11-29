@@ -33,7 +33,9 @@ const cacheKey = (body) => JSON.stringify(normalizeForCache({
   model: body.model, max_tokens: body.max_tokens, messages: body.messages, reasoning_effort: body.reasoning_effort || null,
 }));
 
-export async function callLLM({ prompt, messages = null, system = null, maxTokens = 1000, model = MODEL }) {
+// step: a short name for the pipeline step (e.g. 'feed-select'), sent so the
+// server's usage log can say what each call was for. Never the prompt.
+export async function callLLM({ prompt, messages = null, system = null, maxTokens = 1000, model = MODEL, step = null }) {
   // OpenAI-compatible chat-completions shape: system is a message. Callers pass
   // `messages` already in content-block shape when a thread carries an image.
   const userMessages = messages || [{ role: 'user', content: prompt }];
@@ -45,6 +47,7 @@ export async function callLLM({ prompt, messages = null, system = null, maxToken
   // gpt-oss spends completion tokens on its own reasoning first; "low" keeps
   // that from eating the budget meant for the JSON answer.
   if (model === MODEL) body.reasoning_effort = 'low';
+  if (step) body.step = step;
 
   const key = cacheKey(body);
   const hit = responseCache.get(key);

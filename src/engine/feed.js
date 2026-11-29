@@ -84,7 +84,7 @@ async function search(query, exclude) {
 }
 
 async function writeQuery(slot, ctx, exclude, opts) {
-  const { query } = parseJSON(await withRetry(() => withTimeout(callLLM({ prompt: searchQueryPrompt(slot, ctx, exclude, opts), maxTokens: 500 }))));
+  const { query } = parseJSON(await withRetry(() => withTimeout(callLLM({ step: 'feed-query', prompt: searchQueryPrompt(slot, ctx, exclude, opts), maxTokens: 500 }))));
   if (!query || !String(query).trim()) throw new Error('no search query produced');
   return String(query).trim();
 }
@@ -100,7 +100,7 @@ async function hebrewSelect(slot, ctx, exclude, { avoid = [] } = {}) {
   const candidates = all.filter((r) => !isJunkResult(r) && isHebrewItem(r));
   if (candidates.length < HEBREW_ENOUGH) return null;
   const sel = parseJSON(await withRetry(() => withTimeout(callLLM({
-    prompt: selectFromResultsPrompt(slot, ctx, candidates, { avoid, allowNone: true }), maxTokens: 1400,
+    step: 'feed-select', prompt: selectFromResultsPrompt(slot, ctx, candidates, { avoid, allowNone: true }), maxTokens: 1400,
   }))));
   if (sel.none || !sel.url) return null;
   const match = candidates.find((r) => r.url === sel.url)
@@ -128,7 +128,7 @@ async function searchSelect(slot, ctx, exclude, { avoid = [] } = {}) {
     }
     const last = attempt === 1;
     const sel = parseJSON(await withRetry(() => withTimeout(callLLM({
-      prompt: selectFromResultsPrompt(slot, ctx, candidates, { avoid, allowNone: !last }), maxTokens: 1400,
+      step: 'feed-select', prompt: selectFromResultsPrompt(slot, ctx, candidates, { avoid, allowNone: !last }), maxTokens: 1400,
     }))));
     if (sel.none || !sel.url) {
       retry = { query, seen: all.map((r) => `${r.title} (${hostOf(r.url)})`), reason: sel.reason || 'no candidate fit the slot' };
@@ -181,7 +181,7 @@ export async function fillSlot(slot, ctx, exclude = [], { avoid = [] } = {}) {
   const searchError = clip(lastError, 160);
   for (const retry of [false, true]) {
     try {
-      const item = parseJSON(await withRetry(() => withTimeout(callLLM({ prompt: knowledgePrompt(slot, ctx, exclude, retry), maxTokens: 1000 }))));
+      const item = parseJSON(await withRetry(() => withTimeout(callLLM({ step: 'feed-knowledge', prompt: knowledgePrompt(slot, ctx, exclude, retry), maxTokens: 1000 }))));
       if (!wikiOk(item.url || '')) { lastError = 'non-Wikipedia URL from knowledge tier'; continue; }
       if (exclude.includes(item.url)) { lastError = 'duplicate'; continue; }
       const linkCheck = await verifyUrl(item.url);
