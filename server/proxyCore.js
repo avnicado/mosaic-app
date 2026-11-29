@@ -3,7 +3,9 @@
 //
 // Two backends, chosen by which keys the server has:
 // - Claude (server/anthropic.js), whenever ANTHROPIC_API_KEY is set. Groq is
-//   then the backup, used when Claude errors, times out or declines.
+//   then the backup, used when Claude errors, times out or declines. A few
+//   server steps (GROQ_FIRST_DEFAULT below: the daily collection) ask Groq
+//   first and keep Claude as their backup.
 // - Groq's free tier (console.groq.com — no card required), when there is no
 //   Anthropic key: an OpenAI-compatible chat-completions API.
 // Either way the request/response shape here is OpenAI's: {model, messages,
@@ -94,20 +96,94 @@ async function viaClaude(messages, why, step = null) {
 // request is wrong"): auth/billing, rate limits, and server-side failures.
 const GROQ_DOWN = (status) => status === 401 || status === 403 || status === 429 || status >= 500;
 
+// Steps that ask Groq first and use Claude only as the backup. The daily
+// collection scores a few hundred articles, where Groq's free tier costs
+// nothing; everything people read directly stays on Claude first.
+// GROQ_FIRST_STEPS (comma-separated) replaces the list when set.
+const GROQ_FIRST_DEFAULT = ['corpus-build'];
+const groqFirst = (step) => (process.env.GROQ_FIRST_STEPS != null
+  ? process.env.GROQ_FIRST_STEPS.split(',').map((x) => x.trim()).filter(Boolean)
+  : GROQ_FIRST_DEFAULT).includes(step);
+
+// After Groq says "too many requests", don't ask it again until it said to
+// (retry-after), so a build scoring many items at once goes straight to the
+// backup instead of paying a wasted round trip on every item.
+let groqRestUntil = 0;
+const groqResting = () => Date.now() < groqRestUntil;
+// Groq's free tier answers only a few calls a minute, so at most this many go
+// to it at once; a call that finds Groq busy goes straight to Claude rather
+// than waiting. (GROQ_FIRST_CONCURRENCY raises it on a paid Groq tier.)
+const GROQ_FIRST_CONCURRENCY = Math.max(1, Number(process.env.GROQ_FIRST_CONCURRENCY || 1));
+let groqInFlight = 0;
+const groqBusy = () => groqInFlight >= GROQ_FIRST_CONCURRENCY;
+function noteGroqLimit(res) {
+  const s = Number(res.headers?.get?.('retry-after'));
+  groqRestUntil = Date.now() + (Number.isFinite(s) && s > 0 ? Math.min(s, 120) * 1000 : 20_000);
+}
+
+async function viaGroq({ model, max_tokens, messages, reasoning_effort }, step) {
+  // Forward only the fields the demo needs — nothing else passes through.
+  const forward = {
+    model,
+    max_completion_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP),
+    messages,
+  };
+  // gpt-oss-120b spends completion tokens on its own chain-of-thought before
+  // producing an answer; "low" keeps that overhead small so the tight 8K
+  // TPM free-tier budget goes to the actual JSON output, not reasoning.
+  if (reasoning_effort && ['openai/gpt-oss-120b'].includes(model)) {
+    forward.reasoning_effort = reasoning_effort;
+  }
+  const t0 = Date.now();
+  try {
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+      },
+      body: JSON.stringify(forward),
+    });
+    const json = await res.json().catch(() => ({ error: { message: `Groq returned ${res.status} with a non-JSON body` } }));
+    if (res.status === 429) noteGroqLimit(res);
+    if (res.ok && json?.usage) {
+      await recordUsage({
+        backend: 'groq', step, ms: Date.now() - t0,
+        parts: [{ model: json.model || model, input: Number(json.usage.prompt_tokens) || 0, output: Number(json.usage.completion_tokens) || 0, cacheRead: 0, cacheWrite: 0 }],
+      });
+    }
+    return { status: res.status, json, down: GROQ_DOWN(res.status) };
+  } catch (e) {
+    console.error('[llm upstream error]', e?.name, e?.message, e?.cause?.code || e?.cause?.message || '');
+    return { status: 502, json: { error: { type: 'upstream_error', message: e.message } }, down: true };
+  }
+}
+
+async function viaAnthropic({ max_tokens, messages, reasoning_effort }, step) {
+  const t0 = Date.now();
+  const r = await anthropicComplete({ messages, max_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP), reasoning_effort });
+  // Billed whether it answered or declined; errors and timeouts bill nothing.
+  if (r.usage) await recordUsage({ backend: 'anthropic', step, parts: r.usage, ms: Date.now() - t0, status: r.ok ? 200 : r.status });
+  return r;
+}
+
 // handleLLM(body, caller): `caller` is the client IP for /api/llm (rate
 // limit) or a server caller's name ('views', 'corpus-build', …). The usage
 // log's step is the browser's body.step, else the server caller's name.
 export async function handleLLM(body, ip) {
   // (IP addresses never pass cleanStep; 'unknown' is the no-IP placeholder.)
-  const step = cleanStep(body?.step) || (ip !== 'unknown' && cleanStep(ip)) || 'browser';
-  if (rateLimited(ip)) {
+  const serverCaller = ip !== 'unknown' && cleanStep(ip);
+  const step = cleanStep(body?.step) || serverCaller || 'browser';
+  // The per-address limit guards the public endpoint; the server's own
+  // callers (a build scoring a few hundred items) have their own budgets.
+  if (!serverCaller && rateLimited(ip)) {
     return {
       status: 429,
       json: { error: { type: 'rate_limited', message: 'Too many requests from this address — try again in a few minutes.' } },
     };
   }
 
-  const { model, max_tokens, messages, reasoning_effort } = body || {};
+  const { model, messages } = body || {};
 
   if (typeof model !== 'string' || !ALLOWED_MODELS.has(model)) {
     return { status: 400, json: { error: { type: 'model_not_allowed', message: `Model not allowed: ${model}` } } };
@@ -118,13 +194,26 @@ export async function handleLLM(body, ip) {
 
   if (claudeForced()) return viaClaude(messages, 'LLM_BACKEND=claude', step);
 
+  // Groq first for the steps that prefer it, while Groq isn't resting after a
+  // rate limit; Claude answers whatever Groq can't.
+  if (hasGroqKey() && hasAnthropicKey() && groqFirst(step)) {
+    if (!groqResting() && !groqBusy()) {
+      groqInFlight++;
+      let g;
+      try { g = await viaGroq(body, step); } finally { groqInFlight--; }
+      // (An empty answer, as when its reasoning used up the tokens, goes to Claude too.)
+      if (g.status === 200 && g.json?.choices?.[0]?.message?.content) return { status: 200, json: g.json };
+    }
+    const r = await viaAnthropic(body, step);
+    if (r.ok) return { status: 200, json: r.json };
+    if (claudeFallbackOn()) return viaClaude(messages, `Groq busy, Claude API ${r.status}: ${String(r.message).slice(0, 80)}`, step);
+    return { status: r.status, json: { error: { type: 'anthropic_error', message: r.message } } };
+  }
+
   // Claude first when the server has an Anthropic key; Groq (then the local
   // CLI) only when Claude can't answer this one.
   if (hasAnthropicKey()) {
-    const t0 = Date.now();
-    const r = await anthropicComplete({ messages, max_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP), reasoning_effort });
-    // Billed whether it answered or declined; errors and timeouts bill nothing.
-    if (r.usage) await recordUsage({ backend: 'anthropic', step, parts: r.usage, ms: Date.now() - t0, status: r.ok ? 200 : r.status });
+    const r = await viaAnthropic(body, step);
     if (r.ok) return { status: 200, json: r.json };
     if (hasGroqKey()) {
       console.warn(`[llm] Claude ${r.status}, using Groq: ${String(r.message).slice(0, 160)}`);
@@ -143,43 +232,9 @@ export async function handleLLM(body, ip) {
     };
   }
 
-  // Forward only the fields the demo needs — nothing else passes through.
-  const forward = {
-    model,
-    max_completion_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP),
-    messages,
-  };
-  // gpt-oss-120b spends completion tokens on its own chain-of-thought before
-  // producing an answer; "low" keeps that overhead small so the tight 8K
-  // TPM free-tier budget goes to the actual JSON output, not reasoning.
-  if (reasoning_effort && ['openai/gpt-oss-120b'].includes(model)) {
-    forward.reasoning_effort = reasoning_effort;
-  }
-
-  const t0 = Date.now();
-  try {
-    const res = await fetch(GROQ_URL, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-      },
-      body: JSON.stringify(forward),
-    });
-    const json = await res.json().catch(() => ({ error: { message: `Groq returned ${res.status} with a non-JSON body` } }));
-    if (res.ok && json?.usage) {
-      await recordUsage({
-        backend: 'groq', step, ms: Date.now() - t0,
-        parts: [{ model: json.model || model, input: Number(json.usage.prompt_tokens) || 0, output: Number(json.usage.completion_tokens) || 0, cacheRead: 0, cacheWrite: 0 }],
-      });
-    }
-    if (GROQ_DOWN(res.status) && claudeFallbackOn()) return viaClaude(messages, `Groq ${res.status}: ${json?.error?.message?.slice(0, 80) || ''}`, step);
-    return { status: res.status, json };
-  } catch (e) {
-    console.error('[llm upstream error]', e?.name, e?.message, e?.cause?.code || e?.cause?.message || '');
-    if (claudeFallbackOn()) return viaClaude(messages, `Groq unreachable: ${e.message}`, step);
-    return { status: 502, json: { error: { type: 'upstream_error', message: e.message } } };
-  }
+  const g = await viaGroq(body, step);
+  if (g.down && claudeFallbackOn()) return viaClaude(messages, `Groq ${g.status}: ${g.json?.error?.message?.slice(0, 80) || ''}`, step);
+  return { status: g.status, json: g.json };
 }
 
 // --- Web search (Tavily) — retrieve→select slot filling ---------------------

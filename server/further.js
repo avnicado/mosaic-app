@@ -9,9 +9,16 @@
 // reader's own guarded fetch: public addresses, size cap, short timeout).
 //
 // Cost per thin lean, at most: SEARCH_QUERIES Tavily searches (basic, 1 credit
-// each) and SCORE_MAX Groq calls (one classifier call per candidate). A lean
+// each) and SCORE_MAX model calls (one classifier call per candidate). A lean
 // already searched against today's pool costs nothing: its finds are served
 // from the store.
+//
+// Hacker News has a fixed, small share of the daily pool (server/corpus.js),
+// so a lean that goes deeper into technology (a technology part, or a hunch
+// with technology) also searches Hacker News's own archive (hn.algolia.com,
+// free, no key) for well-voted stories on it. Those come with real votes and
+// share the SCORE_MAX candidate places with the web results, so they add no
+// model calls.
 //
 // Store layout (server/store.js):
 //   m2:corpus-extra:<pool>   "i:<urlhash>" → scored item JSON
@@ -43,7 +50,10 @@ import HE from '../src/i18n/he/common.js';
 export const SEARCH_QUERIES = 3;      // Tavily searches per thin lean (per language)
 export const HEBREW_ENOUGH = 4;       // Hebrew candidates that make the English searches unneeded
 export const RESULTS_PER_QUERY = 8;
-export const SCORE_MAX = 10;          // Groq classifier calls per thin lean
+export const SCORE_MAX = 10;          // model classifier calls per thin lean
+export const HN_QUERIES = 2;          // Hacker News searches per deep technology lean
+export const HN_RESULTS_PER_QUERY = 8;
+export const HN_MIN_POINTS = 40;      // well-voted stories only
 const SCORE_CONCURRENCY = 5;
 const LLM_TIMEOUT_MS = 12_000;
 const SEARCH_TIMEOUT_MS = 10_000;
@@ -98,7 +108,8 @@ export function safeResultUrl(url) {
 }
 
 // → '' if it passes, else why it was left out (counted in 'skipped').
-export function junkReason(r) {
+// needText: false for Hacker News stories, which are a link and a title.
+export function junkReason(r, { needText = true } = {}) {
   if (!safeResultUrl(r.url)) return 'address';
   const u = new URL(r.url);
   const host = hostOf(r.url);
@@ -110,7 +121,7 @@ export function junkReason(r) {
   const title = (r.title || '').trim();
   if (title.length < 12) return 'title';
   if (JUNK_TITLE.some((rx) => rx.test(title))) return 'listicle';
-  if ((r.snippet || '').trim().length < 60) return 'no-text';
+  if (needText && (r.snippet || '').trim().length < 60) return 'no-text';
   return '';
 }
 
@@ -194,6 +205,43 @@ export function buildQueries(lean, lang = 'en') {
   return out;
 }
 
+// ---- Hacker News, for a lean that goes deeper into technology ---------------------
+// Words Hacker News's search understands for each technology part.
+const HN_PART_TERMS = {
+  computing: 'algorithms',
+  'software & the web': 'web development',
+  devices: 'hardware',
+  infrastructure: 'infrastructure',
+};
+export const goesDeepIntoTech = (lean) => lean.fields.includes('technology')
+  && (((lean.parts?.technology) || []).length > 0 || !!(lean.hunch || '').trim());
+
+// → [{ q, field: 'technology', part|null }], at most HN_QUERIES.
+export function hnQueries(lean) {
+  const hunch = (lean.hunch || '').trim();
+  const parts = lean.parts?.technology || [];
+  const out = [];
+  if (hunch) out.push({ q: hunch.slice(0, 80), field: 'technology', part: parts.length === 1 ? parts[0] : null });
+  for (const p of parts) if (HN_PART_TERMS[p]) out.push({ q: HN_PART_TERMS[p], field: 'technology', part: p });
+  return out.slice(0, HN_QUERIES);
+}
+
+// Hacker News's archive search (Algolia). Every result is a story people
+// posted and voted on; its link goes to the story itself.
+export async function hnSearch(q, { maxResults = HN_RESULTS_PER_QUERY, timeoutMs = SEARCH_TIMEOUT_MS } = {}) {
+  const params = new URLSearchParams({ query: q, tags: 'story', hitsPerPage: String(maxResults), numericFilters: `points>${HN_MIN_POINTS}` });
+  const res = await fetch(`https://hn.algolia.com/api/v1/search?${params}`, {
+    headers: { 'user-agent': 'MosaicCorpusBot/1.0' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`Hacker News search ${res.status}`);
+  const j = await res.json();
+  return (j.hits || []).filter((h) => h.url && h.title).map((h) => ({
+    url: h.url, title: String(h.title), snippet: '', score: Number(h.points) || 0, published: h.created_at,
+    votes: Number(h.points) || 0, comments: Number(h.num_comments) || 0, hn: true,
+  }));
+}
+
 // ---- limits -----------------------------------------------------------------------
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
 const dayStamp = (now) => new Date(now).toISOString().slice(0, 10);
@@ -253,6 +301,7 @@ async function mapLimit(list, n, fn) {
 }
 
 function toItem(r, target, now) {
+  if (r.hn) return hnToItem(r, now);
   const host = hostOf(r.url);
   const ts = r.published ? Date.parse(r.published) : NaN;
   const id = `web-${hashString(r.url)}`;
@@ -274,6 +323,23 @@ function toItem(r, target, now) {
     engagementModeled: true,
     found_by: 'search',
     _hint: target.field || undefined,
+  };
+}
+
+function hnToItem(r, now) {
+  const ts = r.published ? Date.parse(r.published) : NaN;
+  return {
+    id: `hn-${hashString(r.url)}`,
+    title: r.title.replace(/\s+/g, ' ').trim().slice(0, 300),
+    excerpt: '',
+    url: r.url,
+    source: 'Hacker News',
+    ...(Number.isFinite(ts) && ts <= now ? { published: new Date(ts).toISOString().slice(0, 10) } : {}),
+    timestamp: Number.isFinite(ts) && ts <= now ? ts : now,
+    engagement: { votes: r.votes, comments: r.comments },
+    engagementModeled: false,
+    found_by: 'hn-search',
+    _hint: 'technology',
   };
 }
 
@@ -306,7 +372,7 @@ async function scoreOne(raw, target, { classify, apiKey, deadline }) {
 // → { items, added, fit, searched, calls:{search, llm}, skipped, ms }
 // items: what this lean found (new now, or found by an earlier search of the
 // same lean against today's pool). Throws {status, type, message} errors.
-export async function lookFurther(user, rawLean, { now = Date.now(), search = tavilySearch, classify = makeClassifier('promenade-further'), measure = measureMany, lang = 'en' } = {}) {
+export async function lookFurther(user, rawLean, { now = Date.now(), search = tavilySearch, hn = hnSearch, classify = makeClassifier('promenade-further'), measure = measureMany, lang = 'en' } = {}) {
   const hebrew = lang === 'he';
   const t0 = Date.now();
   const deadline = t0 + DEADLINE_MS;
@@ -334,13 +400,15 @@ export async function lookFurther(user, rawLean, { now = Date.now(), search = ta
 
   // Search. One failed query doesn't sink the others. → { lists, failures, count }
   const ANY = () => true;
-  const runQueries = async (queries, keep = ANY) => {
-    const settled = await Promise.allSettled(queries.map((q) => search(q.q, {
-      maxResults: RESULTS_PER_QUERY, excludeDomains: JUNK_DOMAINS.filter((d) => !d.includes('/')), timeoutMs: SEARCH_TIMEOUT_MS,
-    })));
+  const runQueries = async (queries, keep = ANY, via = null) => {
+    const settled = await Promise.allSettled(queries.map((q) => (via
+      ? via(q.q, { maxResults: HN_RESULTS_PER_QUERY, timeoutMs: SEARCH_TIMEOUT_MS })
+      : search(q.q, {
+        maxResults: RESULTS_PER_QUERY, excludeDomains: JUNK_DOMAINS.filter((d) => !d.includes('/')), timeoutMs: SEARCH_TIMEOUT_MS,
+      }))));
     const lists = settled.map((s, qi) => (s.status === 'fulfilled' ? s.value : [])
       .filter((r) => {
-        const why = junkReason(r) || (known.has(normUrl(r.url)) ? 'already-in-pool' : '') || (keep(r) ? '' : 'not-hebrew');
+        const why = junkReason(r, { needText: !via }) || (known.has(normUrl(r.url)) ? 'already-in-pool' : '') || (keep(r) ? '' : 'not-hebrew');
         if (why) { skipped[why] = (skipped[why] || 0) + 1; return false; }
         return true;
       })
@@ -348,17 +416,30 @@ export async function lookFurther(user, rawLean, { now = Date.now(), search = ta
       .map((r) => ({ r, target: queries[qi], lang: hebrew && keep !== ANY ? 'he' : undefined })));
     return { lists, failures: settled.filter((s) => s.status === 'rejected').map((s) => s.reason), count: queries.length };
   };
+  // A lean deeper into technology also asks Hacker News, at the same time.
+  // (Not in Hebrew: its stories are in English.)
+  const hnQs = hn && !hebrew && goesDeepIntoTech(lean) ? hnQueries(lean) : [];
+  const hnRun = hnQs.length ? runQueries(hnQs, ANY, hn) : null;
   const runs = [];
   if (hebrew) runs.push(await runQueries(buildQueries(lean, 'he'), isHebrewItem));
   const heFound = runs.length ? runs[0].lists.reduce((n, l) => n + l.length, 0) : 0;
   if (!hebrew || (heFound < HEBREW_ENOUGH && Date.now() < deadline - 25_000)) runs.push(await runQueries(buildQueries(lean), ANY));
+  // Its stories join the English results' turn-taking, so they share the
+  // candidate places rather than adding calls.
+  let hnCalls = 0;
+  if (hnRun) {
+    const r = await hnRun;
+    hnCalls = r.count;
+    const en = runs[runs.length - 1];
+    en.lists.push(...r.lists); en.failures.push(...r.failures); en.count += r.count;
+  }
   const allFailures = runs.flatMap((r) => r.failures);
   if (allFailures.length === runs.reduce((n, r) => n + r.count, 0)) {
     const e = allFailures[0];
     if (e?.type === 'no_search_key') throw fail(503, 'no_search_key', e.message);
     throw fail(502, 'search_upstream', `The search didn’t answer: ${e?.message || 'unknown error'}`);
   }
-  const searchCalls = runs.reduce((n, r) => n + r.count, 0);
+  const searchCalls = runs.reduce((n, r) => n + r.count, 0) - hnCalls;
 
   // Round-robin across queries so each part of the lean gets its share.
   const cands = [];
@@ -401,7 +482,7 @@ export async function lookFurther(user, rawLean, { now = Date.now(), search = ta
     added: good.length,
     fit: good.filter((it) => inLeanArea(it, lean)).length,
     searched: true,
-    calls: { search: searchCalls, llm: llmCalls },
+    calls: { search: searchCalls, hn: hnCalls, llm: llmCalls },
     skipped,
     ms: Date.now() - t0,
   };

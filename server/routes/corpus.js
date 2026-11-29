@@ -1,8 +1,8 @@
 // GET /api/corpus → the Promenade corpus ({meta, items}), refreshed daily,
 // plus any items a live search added to it for a thin lean (meta.found).
 //
-// Served from a cached copy; rebuilt (≈10s: Hacker News + RSS, scored by
-// src/scoring.js) when the cache is missing or older than MAX_AGE, or when
+// Served from a cached copy; rebuilt (under 50s: Hacker News + RSS, scored
+// several at a time by src/scoring.js inside a time budget, server/corpus.js) when the cache is missing or older than MAX_AGE, or when
 // Vercel Cron calls with ?refresh=1. If a rebuild fails, the stale copy is
 // served; if there is none, 503 — the client then falls back to the static
 // /corpus.json committed in the repo.

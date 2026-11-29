@@ -9,7 +9,26 @@ import { lengthFromFeedHtml, measureMany } from './length.js';
 import { withLength } from '../src/length.js';
 
 const TARGET = Number(process.env.CORPUS_TARGET || 260); // ~200-400 per spec
-const HN_COUNT = 90;
+// Hacker News is mostly technology, and its top stories used to be a third of
+// the pool, so it set the whole Promenade's balance. It now has a fixed share;
+// a lean that goes deeper into a technology part searches Hacker News for more
+// (server/further.js), so tech readers still get depth.
+const HN_MAX = Number(process.env.CORPUS_HN_MAX || 36);
+const PER_FEED = Number(process.env.CORPUS_PER_FEED || 20); // read at most this many from each feed
+const FEED_TIMEOUT_MS = Number(process.env.CORPUS_FEED_TIMEOUT_MS || 8000);
+// Scoring runs this many model calls at once, and stops asking the model this
+// long after the build started (what is left gets the keyword rules), so
+// gather + scoring + saving fits inside Vercel's 60s.
+const SCORE_CONCURRENCY = Math.max(1, Number(process.env.CORPUS_SCORE_CONCURRENCY || 24));
+const SCORE_BUDGET_MS = Number(process.env.CORPUS_SCORE_BUDGET_MS || 45_000);
+const CLASSIFY_TIMEOUT_MS = Number(process.env.CORPUS_CLASSIFY_TIMEOUT_MS || 15_000);
+// English feed pieces first, then Hebrew, then Hacker News.
+const rank = (it) => (it.source === 'Hacker News' ? 2 : it.lang === 'he' ? 1 : 0);
+function withTimeout(p, ms, what) {
+  let t;
+  return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error(`${what} timed out`)), ms); })])
+    .finally(() => clearTimeout(t));
+}
 
 // Deliberately spread sources — 6-10 topic areas with clean public feeds, so the
 // diversity constraint has real spread to enforce. HN is the reliable backbone
@@ -23,6 +42,32 @@ const RSS_SOURCES = [
   { url: 'https://www.propublica.org/feed/main', source: 'ProPublica', hint: 'society & politics' },
   { url: 'https://feeds.arstechnica.com/arstechnica/science', source: 'Ars Technica Science', hint: 'science' },
   { url: 'https://www.smithsonianmag.com/rss/latest_articles/', source: 'Smithsonian', hint: 'history' },
+  // Added 2026-11-29 for the fields that had one source or none. Each feed was
+  // checked that day to load as RSS/Atom with recent, free-to-read posts.
+  { url: 'https://aperiodical.com/feed/rss/', source: 'The Aperiodical', hint: 'math & abstraction' },
+  { url: 'https://chalkdustmagazine.com/feed/', source: 'Chalkdust', hint: 'math & abstraction' },
+  { url: 'https://www.lichess.org/@/lichess/blog.atom', source: 'Lichess', hint: 'sport & play' },
+  { url: 'https://feeds.feedblitz.com/marginalrevolution', source: 'Marginal Revolution', hint: 'business & economics' },
+  { url: 'https://conversableeconomist.com/feed/', source: 'Conversable Economist', hint: 'business & economics' },
+  { url: 'https://econlib.org/?feed=rss', source: 'EconLog', hint: 'business & economics' },
+  { url: 'https://makezine.com/feed/', source: 'Make:', hint: 'craft & making' },
+  { url: 'https://www.mortiseandtenonmag.com/blogs/blog.atom', source: 'Mortise & Tenon', hint: 'craft & making' },
+  { url: 'https://feeds.feedburner.com/core77/blog', source: 'Core77', hint: 'craft & making' },
+  { url: 'https://psyche.co/feed', source: 'Psyche', hint: 'health & mind' },
+  { url: 'https://www.knowablemagazine.org/rss', source: 'Knowable Magazine', hint: 'health & mind' },
+  { url: 'https://news.mongabay.com/feed/', source: 'Mongabay', hint: 'nature & environment' },
+  { url: 'https://e360.yale.edu/feed.xml', source: 'Yale Environment 360', hint: 'nature & environment' },
+  // From ooh.directory's lists (exports Gil downloaded), checked the same way.
+  { url: 'https://thonyc.wordpress.com/feed/', source: 'The Renaissance Mathematicus', hint: 'math & abstraction' },
+  { url: 'https://statmodeling.stat.columbia.edu/feed/', source: 'Statistical Modeling, Causal Inference, and Social Science', hint: 'math & abstraction' },
+  { url: 'https://johnquiggin.com/feed/', source: 'John Quiggin', hint: 'business & economics' },
+  { url: 'https://kk.org/cooltools/feed/', source: 'Cool Tools', hint: 'craft & making' },
+  { url: 'https://datacolada.org/feed', source: 'Data Colada', hint: 'health & mind' },
+  { url: 'https://blog.zarfhome.com/feeds/posts/default', source: 'Zarf Updates', hint: 'sport & play' },
+  { url: 'https://www.nordiclarp.org/feed/', source: 'Nordic Larp', hint: 'sport & play' },
+  { url: 'https://www.johndcook.com/blog/feed/', source: 'John D. Cook', hint: 'math & abstraction' },
+  { url: 'https://blog.tanyakhovanova.com/feed/', source: "Tanya Khovanova's Math Blog", hint: 'math & abstraction' },
+  { url: 'https://string-or-nothing.com/feed/', source: 'String-Or-Nothing', hint: 'craft & making' },
 ];
 
 // Hebrew outlets, for readers who use Mosaic in Hebrew (the Promenade shows
@@ -40,13 +85,16 @@ const HE_PER_FEED = Number(process.env.CORPUS_HE_PER_FEED || 20);
 
 // ---- fetch helpers ----------------------------------------------------------
 const UA = { 'user-agent': 'MosaicCorpusBot/1.0 (+https://mosaic.example)' };
-async function getJSON(url) {
-  const res = await fetch(url, { headers: UA });
+// Every fetch has a timeout, so one slow feed can't hold the build past the
+// serverless limit.
+const timed = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined);
+async function getJSON(url, ms = FEED_TIMEOUT_MS) {
+  const res = await fetch(url, { headers: UA, signal: timed(ms) });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
 }
-async function getText(url) {
-  const res = await fetch(url, { headers: UA });
+async function getText(url, ms = FEED_TIMEOUT_MS) {
+  const res = await fetch(url, { headers: UA, signal: timed(ms) });
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.text();
 }
@@ -54,15 +102,17 @@ async function getText(url) {
 // ---- Hacker News ------------------------------------------------------------
 async function pullHN(n) {
   const ids = await getJSON('https://hacker-news.firebaseio.com/v0/topstories.json');
-  const slice = ids.slice(0, n);
+  // A few spare, since some top stories are jobs or have no title.
+  const slice = ids.slice(0, Math.ceil(n * 1.25));
   const items = [];
   // Modest concurrency to be polite to the API.
   const CHUNK = 15;
-  for (let i = 0; i < slice.length; i += CHUNK) {
+  for (let i = 0; i < slice.length && items.length < n; i += CHUNK) {
     const batch = slice.slice(i, i + CHUNK);
     const got = await Promise.all(batch.map((id) =>
-      getJSON(`https://hacker-news.firebaseio.com/v0/item/${id}.json`).catch(() => null)));
+      getJSON(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, 5000).catch(() => null)));
     for (const it of got) {
+      if (items.length >= n) break;
       if (!it || it.type !== 'story' || !it.title) continue;
       items.push({
         id: `hn-${it.id}`,
@@ -154,8 +204,8 @@ export function hashString(s) {
 
 // ---- LLM classifier transport ------------------------------------------------
 // Goes through the SAME proxy every other LLM call on the site uses
-// (server/proxyCore.js: Groq primary, local `claude -p` as the configured
-// fallback) instead of a separate Groq-only key check — so corpus scoring
+// (server/proxyCore.js; for this step Groq first, one call at a time, and
+// Claude for the rest) instead of a separate Groq-only key check — so corpus scoring
 // works wherever the rest of the site's LLM calls already work, with no
 // extra env flag to remember. In-process call (no HTTP hop): this module
 // already runs inside the same serverless function as /api/llm.
@@ -181,55 +231,59 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
   const classify = makeClassifier();
   log(`[corpus] scoring path: bridging=${apiKey ? 'Perspective' : 'LLM proxy, falling back to heuristic per item'}; actual per-item provenance is logged below`);
 
-  // ---- gather ----
-  const raw = [];
-  try {
-    const hn = await pullHN(HN_COUNT);
-    log(`[corpus] Hacker News: ${hn.length} items`);
-    raw.push(...hn);
-  } catch (e) { warn(`[corpus] HN failed: ${e.message}`); }
+  // ---- gather: Hacker News and every feed at once, each with a timeout ----
+  const t0 = Date.now();
+  // (The Hebrew feeds are asked at the same time; they join the pool below.)
+  const heGather = Promise.allSettled(HE_RSS_SOURCES.map((src) => pullRSS(src, HE_PER_FEED)));
+  const [hnRes, ...feedRes] = await Promise.allSettled([
+    pullHN(HN_MAX),
+    ...RSS_SOURCES.map((src) => pullRSS(src, PER_FEED)),
+  ]);
+  let hn = [];
+  if (hnRes.status === 'fulfilled') { hn = hnRes.value; log(`[corpus] Hacker News: ${hn.length} items`); }
+  else warn(`[corpus] HN failed: ${hnRes.reason?.message}`);
+  const perSource = feedRes.map((r, i) => {
+    const src = RSS_SOURCES[i];
+    if (r.status === 'fulfilled') { log(`[corpus] ${src.source}: ${r.value.length} items`); return r.value; }
+    warn(`[corpus] ${src.source} failed: ${r.reason?.message}`);
+    return [];
+  });
+  log(`[corpus] gathered in ${Date.now() - t0}ms`);
 
-  const perFeed = Math.ceil((TARGET - raw.length) / RSS_SOURCES.length) + 4;
-  for (const src of RSS_SOURCES) {
-    try {
-      const items = await pullRSS(src, perFeed);
-      log(`[corpus] ${src.source}: ${items.length} items`);
-      raw.push(...items);
-    } catch (e) {
-      warn(`[corpus] ${src.source} failed: ${e.message}`);
-    }
-  }
-
-  // Dedupe by URL, cap to target.
+  // Fill the pool a piece from each feed in turn (newest first within a feed),
+  // so a feed that posts ten times a day can't crowd out one that posts
+  // weekly, then add Hacker News's fixed share. Deduped by URL.
   const seen = new Set();
   const pool = [];
-  for (const it of raw) {
-    if (!it.url || seen.has(it.url)) continue;
-    seen.add(it.url);
-    pool.push(it);
-    if (pool.length >= TARGET) break;
+  const add = (it) => {
+    if (!it.url || seen.has(it.url)) return false;
+    seen.add(it.url); pool.push(it); return true;
+  };
+  const feedTarget = Math.max(0, TARGET - Math.min(HN_MAX, hn.length));
+  for (let round = 0, more = true; more && pool.length < feedTarget; round++) {
+    more = false;
+    for (const list of perSource) {
+      if (round >= list.length) continue;
+      more = true;
+      add(list[round]);
+      if (pool.length >= feedTarget) break;
+    }
   }
+  for (const it of hn) { if (pool.length >= TARGET) break; add(it); }
 
   if (pool.length < 40) {
     throw new Error(`Only ${pool.length} items gathered — network likely blocked.`);
   }
 
   // Hebrew pieces, on top of the English pool (not counted against TARGET).
-  for (const src of HE_RSS_SOURCES) {
-    try {
-      const items = await pullRSS(src, HE_PER_FEED);
-      let added = 0;
-      for (const it of items) {
-        if (!it.url || seen.has(it.url)) continue;
-        seen.add(it.url);
-        pool.push({ ...it, lang: 'he' });
-        added++;
-      }
-      log(`[corpus] ${src.source}: ${added} items (Hebrew)`);
-    } catch (e) {
-      warn(`[corpus] ${src.source} failed: ${e.message}`);
-    }
-  }
+  const heRes = await heGather;
+  heRes.forEach((r, i) => {
+    const src = HE_RSS_SOURCES[i];
+    if (r.status !== 'fulfilled') { warn(`[corpus] ${src.source} failed: ${r.reason?.message}`); return; }
+    let added = 0;
+    for (const it of r.value) if (add({ ...it, lang: 'he' })) added++;
+    log(`[corpus] ${src.source}: ${added} items (Hebrew)`);
+  });
 
   // ---- lengths: measure the pages the feeds didn't cover, alongside scoring,
   // inside a fixed budget so it never holds the build up for long. What
@@ -237,19 +291,38 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
   const measuring = measureMany(pool, { budgetMs: Number(process.env.CORPUS_LENGTH_BUDGET_MS || 9000) }).catch(() => 0);
 
   // ---- score every item ONCE through the shared module ----
-  log(`[corpus] scoring ${pool.length} items…`);
-  const scored = [];
+  // Several at a time, inside a time budget counted from the start of the
+  // build, so the whole rebuild stays well under the 60s serverless limit.
+  // One model call takes a few seconds, so scoring one after another (as it
+  // used to) ran past the limit and the day's build was lost. Feed pieces go
+  // first and Hacker News last: whatever the budget leaves over is scored by
+  // the keyword rules, and those cost least on Hacker News, whose links are
+  // mostly technology anyway. scored[i] always belongs to pool[i].
+  const order = pool.map((_, i) => i).sort((a, b) => rank(pool[a]) - rank(pool[b]));
+  log(`[corpus] scoring ${pool.length} items, ${SCORE_CONCURRENCY} at a time, until ${SCORE_BUDGET_MS}ms…`);
+  const scored = new Array(pool.length);
   const perspAttrsUsed = new Set();
   const provenance = { perspective: 0, llm: 0, heuristic: 0 };
-  for (let i = 0; i < pool.length; i++) {
-    const s = await scoreItem(pool[i], { apiKey, classify });
-    if (s.perspectiveAttributes) s.perspectiveAttributes.forEach((a) => perspAttrsUsed.add(a));
-    provenance[s.scored_by] = (provenance[s.scored_by] || 0) + 1;
-    // Drop the internal hint before persisting.
-    delete s._hint;
-    scored.push(s);
-    if ((i + 1) % 25 === 0) log(`[corpus]   …${i + 1}/${pool.length}`);
+  let next = 0, done = 0, outOfTime = 0;
+  const timedClassify = (prompt) => {
+    const left = SCORE_BUDGET_MS - (Date.now() - t0);
+    if (left < 1500) { outOfTime++; return Promise.reject(new Error('scoring budget spent')); }
+    return withTimeout(classify(prompt), Math.min(CLASSIFY_TIMEOUT_MS, left), 'classify');
+  };
+  async function worker() {
+    while (next < order.length) {
+      const i = order[next++];
+      const s = await scoreItem(pool[i], { apiKey, classify: timedClassify });
+      if (s.perspectiveAttributes) s.perspectiveAttributes.forEach((a) => perspAttrsUsed.add(a));
+      provenance[s.scored_by] = (provenance[s.scored_by] || 0) + 1;
+      // Drop the internal hint before persisting.
+      delete s._hint;
+      scored[i] = s;
+      if (++done % 50 === 0) log(`[corpus]   …${done}/${pool.length} (${Date.now() - t0}ms)`);
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(SCORE_CONCURRENCY, pool.length) }, worker));
+  log(`[corpus] scored in ${Date.now() - t0}ms from the start; ${outOfTime} not sent to the model because time had run out`, provenance);
 
   const measured = await measuring;
   const lengthBy = {};

@@ -74,7 +74,7 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error(`unexpected fetch in test: ${u}`);
 };
 
-const { lookFurther: lookFurtherReal, buildQueries, junkReason, safeResultUrl, searchable, readExtras, mergeExtras, normUrl, USER_PER_HOUR, SCORE_MAX } = await import('../server/further.js');
+const { lookFurther: lookFurtherReal, buildQueries, hnQueries, goesDeepIntoTech, junkReason, safeResultUrl, searchable, readExtras, mergeExtras, normUrl, USER_PER_HOUR, SCORE_MAX } = await import('../server/further.js');
 // Lengths: the real measurer fetches result pages; here a stub stands in, so
 // the test still proves nothing else is fetched. It measures every other find.
 const measured = [];
@@ -240,6 +240,36 @@ process.env.TAVILY_API_KEY = 'test-tavily';
   heCount = 3;
   const enSame = await lookFurther({ id: 'he-3', name: 'h', role: 'member' }, L({ fields: ['history'], parts: { history: ['objects & archives'] } }));
   check('the same lean in English is searched apart from the Hebrew one', enSame.searched && enSame.items.every((it) => !it.lang));
+}
+
+// ---- a lean deeper into technology also searches Hacker News -----------------------------
+{
+  const deep = L({ fields: ['technology'], parts: { technology: ['infrastructure'] }, hunch: 'undersea cables' });
+  check('a technology part or hunch counts as going deeper', goesDeepIntoTech(deep) && !goesDeepIntoTech(L({ fields: ['technology'] })) && !goesDeepIntoTech(L({ fields: ['history'], hunch: 'x' })));
+  const hq = hnQueries(deep);
+  check('Hacker News queries: the hunch, then the part', hq.length === 2 && hq[0].q === 'undersea cables' && hq[1].q === 'infrastructure' && hq.every((q) => q.field === 'technology'), JSON.stringify(hq));
+  const hnAsked = [];
+  const hnStub = async (q) => {
+    hnAsked.push(q);
+    return [
+      { url: `https://blog.example-engineer.dev/posts/${encodeURIComponent(q)}-cables`, title: `How the ${q} actually get laid`, snippet: '', score: 420, published: '2026-05-02T10:00:00Z', votes: 420, comments: 160, hn: true },
+      { url: 'https://quanta.example.org/already-here', title: 'Already in the morning pool, an essay', snippet: '', score: 300, votes: 300, comments: 10, hn: true },
+      { url: 'https://example-files.dev/specs/cable.pdf', title: 'The cable spec as a PDF file', snippet: '', score: 200, votes: 200, comments: 5, hn: true },
+    ];
+  };
+  const before = calls.groq;
+  const r = await lookFurther({ id: 'tech-1', name: 't', role: 'member' }, deep, { hn: hnStub });
+  const fromHN = r.items.filter((it) => it.found_by === 'hn-search');
+  check('deep technology lean: Hacker News is searched', hnAsked.length === 2 && r.calls.hn === 2, JSON.stringify(r.calls));
+  check('Hacker News finds keep their real votes and say where they came from', fromHN.length > 0 && fromHN.every((it) => it.source === 'Hacker News' && it.engagementModeled === false && it.engagement.votes > 0), JSON.stringify(fromHN));
+  check('Hacker News finds share the candidate places (no extra model calls)', calls.groq - before <= SCORE_MAX, String(calls.groq - before));
+  check('Hacker News finds already in the pool, or files, are left out', !r.items.some((it) => /already-here|\.pdf$/.test(it.url)));
+  check('the Tavily count leaves Hacker News out', r.calls.search === 2, JSON.stringify(r.calls));
+
+  hnAsked.length = 0;
+  await lookFurther({ id: 'tech-2', name: 't', role: 'member' }, L({ fields: ['craft & making'], hunch: 'lathes' }), { hn: hnStub });
+  await lookFurther({ id: 'tech-3', name: 't', role: 'member' }, deep, { hn: hnStub, lang: 'he' });
+  check('no Hacker News search outside technology, or in Hebrew', hnAsked.length === 0, JSON.stringify(hnAsked));
 }
 
 globalThis.fetch = realFetch;
