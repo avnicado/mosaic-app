@@ -27,7 +27,7 @@ WHY CRUXES, NOT VALUES: every side claims the same values (fairness, safety, fre
 - evidence: which data, studies or sources are trustworthy
 - trade-off: when two goods collide, which gives way
 - fact: a factual question that is genuinely open (not settled)
-Each crux must be a question with two clear answers, "a" and "b", short enough to read on a phone. A view may also sit "mid" (in between, or it depends). EVERY crux must split the views: at least one view answers "a" and at least one answers "b". Never use a crux like "do you care about X".
+Each crux must be a question with two clear answers, "a" and "b", short enough to read on a phone. A view may also sit "mid" (in between, or it depends). Give a view an answer only when its own holders argue that answer as part of their case; never place a view by how far it sits from the others, or give the most extreme view the most extreme answer by default. Arguing that something shouldn't be done is not arguing that it can't be. If a view's holders argue neither answer, it is "mid". EVERY crux must split the views by that test: at least one view's holders argue "a" and another's argue "b"; otherwise use a crux they do argue over. Never use a crux like "do you care about X".
 
 VIEWS: 3 to 5 views that real people and organisations hold today. Name each by its position in plain words ("Ban accounts under 16", "Teach, don't ban"), never by a tribe or party label. Make them genuinely distinct: no two views with the same answers to every crux. Describe each the way its own holders would, fairly, without strawmen.
 

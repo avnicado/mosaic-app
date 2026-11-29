@@ -160,7 +160,7 @@ export async function mapLive(question, {
 } = {}) {
   const q = String(question || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (q.length < 6) throw fail(400, 'bad_request', 'Type a question first.');
-  const key = `v8:${hashString(norm(q))}`; // v8: each view's stake in each question (the stone sizes), rings ordered shared to sharpest split
+  const key = `v9:${hashString(norm(q))}`; // v9: a view gets only answers its own holders argue (v8: stakes, rings ordered shared to sharpest split)
 
   const cached = await hashGet(HASH, key).catch(() => null);
   if (cached) {
