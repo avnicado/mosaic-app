@@ -59,8 +59,10 @@ export function withLength(item) {
   return { ...item, minutes: estimateMinutes(item), length_by: 'estimate' };
 }
 
+// Any positive length, totals over a day included (a whole day's mosaic runs
+// past 24 hours; item lengths are checked with valid() before they get here).
 export function fmtMinutes(m) {
-  if (!valid(m)) return '';
+  if (!Number.isFinite(m) || m <= 0) return '';
   const r = Math.round(m);
   if (r < 60) return t('{n} min', { n: r });
   const h = Math.floor(r / 60), mm = r % 60;

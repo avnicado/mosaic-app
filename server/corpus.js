@@ -81,11 +81,16 @@ async function pullHN(n) {
 }
 
 // ---- RSS / Atom (dependency-free parse) -------------------------------------
+// Any other numeric entity, such as &#039;, as its character.
+const safeChar = (code, raw) => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : raw);
+
 function decodeEntities(s = '') {
   return s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'")
     .replace(/&nbsp;/g, ' ').replace(/&#8217;/g, '’').replace(/&#8216;/g, '‘')
-    .replace(/&#8220;/g, '“').replace(/&#8221;/g, '”').replace(/&hellip;/g, '…');
+    .replace(/&#8220;/g, '“').replace(/&#8221;/g, '”').replace(/&hellip;/g, '…')
+    .replace(/&#(\d+);/g, (m, n) => safeChar(Number(n), m))
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => safeChar(parseInt(h, 16), m));
 }
 function stripTags(s = '') { return s.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
 function firstTag(block, tag) {
