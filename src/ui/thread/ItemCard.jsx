@@ -9,6 +9,7 @@ import { Icon, MediaChip, OpenButton, readerClick } from '../icons.jsx';
 import { progressText } from '../../data/progress.js';
 import { mediaInfo } from '../../media.js';
 import { t, loc } from '../../i18n/index.js';
+import { friendlyError } from '../../text.js';
 
 const SIGNALS = [
   { key: 'moved', get label() { return t('moved me'); } },
@@ -190,7 +191,7 @@ export function FailedCard({ slot, error, onRetry, busy }) {
     <article className={`th-card th-failed slot-${slot}`}>
       <header className="th-card-head"><SlotTag slot={slot} blurb /></header>
       <p className="th-failed-msg">{t("Couldn't find a {slot} item this time.", { slot: t(slot) })}</p>
-      {error && <p className="th-failed-err">{String(error).slice(0, 160)}</p>}
+      {error && <p className="th-failed-err">{friendlyError(error)}</p>}
       <div><button className="btn small" disabled={busy} onClick={onRetry}>{t('Try again')}</button></div>
     </article>
   );

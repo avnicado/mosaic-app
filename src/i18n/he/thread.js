@@ -102,6 +102,8 @@ export default {
   'finding a {slot} item…': 'חיפוש פריט ל{slot}…',
   "Couldn't find a {slot} item this time.": 'הפעם לא נמצא פריט ל{slot}.',
   'Try again': 'לנסות שוב',
+  'The model was busy just then. Try again in a minute.': 'המודל היה עמוס הרגע. אפשר לנסות שוב בעוד דקה.',
+  'The model couldn’t answer just then. Try again in a minute.': 'המודל לא הצליח לענות הרגע. אפשר לנסות שוב בעוד דקה.',
   'Not filled yet.': 'עדיין לא מולא.',
 
   // ---- the reading -----------------------------------------------------------

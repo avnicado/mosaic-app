@@ -18,6 +18,7 @@ import Timeline, { Verdict, Moves } from '../thread/Timeline.jsx';
 import { setShared } from '../../data/sharing.js';
 import ThreadViews from '../views/ThreadViews.jsx';
 import { t, tp, loc } from '../../i18n/index.js';
+import { friendlyError } from '../../text.js';
 
 const fmtDate = (ts) => new Date(ts).toLocaleDateString(loc(), { month: 'short', day: 'numeric', year: new Date(ts).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
 
@@ -140,7 +141,7 @@ function RestateBox({ thread, session, busy, onDone, boxRef }) {
       const diff = await A.restate(thread.id, draft.text, draft.note);
       R.setUI({ [draftKey]: undefined });
       onDone({ diff, before, after: draft.text.trim(), sessionId: session.id });
-    } catch (e) { setErr(e.message); }
+    } catch (e) { setErr(friendlyError(e)); }
   };
   return (
     <div className="th-restate" ref={boxRef}>

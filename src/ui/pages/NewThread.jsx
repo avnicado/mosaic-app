@@ -9,6 +9,7 @@ import * as A from '../../data/actions.js';
 import { Spinner, SlotTag, hostOf } from '../kit.jsx';
 import { go, threadPath } from '../router.js';
 import { t } from '../../i18n/index.js';
+import { friendlyError } from '../../text.js';
 
 // Downscale in the browser before the image goes into any request: re-encode
 // to JPEG at ≤ maxSide px (upscaling anything under 32px), flattening alpha
@@ -52,14 +53,14 @@ function ImageStart({ onPick, image, setImage }) {
     if (!f) return;
     setState({ phase: 'preparing' }); setResult(null); setPicked(null);
     try { const img = await prepareImage(f); setImage({ ...img, observation: '' }); setState({ phase: 'ready' }); }
-    catch (e) { setImage(null); setState({ phase: 'error', error: e.message }); }
+    catch (e) { setImage(null); setState({ phase: 'error', error: friendlyError(e) }); }
   };
   const analyze = async () => {
     setState({ phase: 'reading' });
     try {
       const r = await A.readImage(image, note.trim());
       setResult(r); setImage({ ...image, observation: r.observation }); setState({ phase: 'done' });
-    } catch (e) { setState({ phase: 'error', error: e.message }); }
+    } catch (e) { setState({ phase: 'error', error: friendlyError(e) }); }
   };
   const clear = () => { setImage(null); setResult(null); setPicked(null); setState({ phase: 'idle' }); if (fileRef.current) fileRef.current.value = ''; };
 
@@ -140,7 +141,7 @@ export default function NewThread({ query = {} }) {
       if (fromItem) id = await A.spawnFromItem(fromItem.id, text);
       else id = await A.createThread({ text, image: image && showImage ? image : null });
       go(threadPath(id));
-    } catch (e) { setErr(e.message); setBusy(false); }
+    } catch (e) { setErr(friendlyError(e)); setBusy(false); }
   };
   const pick = (q) => { setText(q); setTimeout(() => { const el = taRef.current; if (el) { el.focus(); el.setSelectionRange(q.length, q.length); } }, 0); };
 

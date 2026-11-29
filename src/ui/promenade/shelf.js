@@ -14,6 +14,7 @@ import {
 import * as R from '../../data/record.js';
 import { apiFetch } from '../../engine/llm.js';
 import { withLength } from '../../length.js';
+import { decodeEntities } from '../../text.js';
 import { t, getLang } from '../../i18n/index.js';
 import { isHebrewItem } from '../../engine/lang.js';
 
@@ -165,7 +166,7 @@ let corpusPromise = null;
 // never shown as the classifier's answer.
 // Lengths likewise: a pool collected before lengths existed gets estimates.
 function prepare(it) {
-  const out = withLength(it);
+  const out = withLength({ ...it, title: decodeEntities(it.title), excerpt: decodeEntities(it.excerpt), why: decodeEntities(it.why) });
   if (out.part === undefined || (out.part && !(PARTS[out.domain] || []).includes(out.part))) {
     out.part = heuristicPart(out);
     out.part_by = out.part ? 'keywords' : null;

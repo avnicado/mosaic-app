@@ -9,6 +9,7 @@ import { fillSlot, repeatsMaker, avoidList } from '../engine/feed.js';
 import { tagItems, vocabulary } from '../engine/tags.js';
 import { SLOTS } from '../engine/prompts.js';
 import { t } from '../i18n/index.js';
+import { friendlyError } from '../text.js';
 
 // ---- busy state ------------------------------------------------------------
 // busy[threadId] = { reading?:true, filling?:Set(slot), judging?:true, error?:string }
@@ -25,7 +26,7 @@ export function setBusy(threadId, patch) {
 }
 // Dismiss the error shown for a thread.
 export const clearError = (threadId) => setBusy(threadId, { error: null });
-const errText = (e) => (e?.message || String(e)).slice(0, 240);
+const errText = (e) => friendlyError(e);
 
 // ---- context for the engine ---------------------------------------------------
 export function buildContext(threadId) {
