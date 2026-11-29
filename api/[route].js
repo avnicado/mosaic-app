@@ -21,9 +21,8 @@ import users from '../server/routes/users.js';
 import views from '../server/routes/views.js';
 import viewsDemo from '../server/routes/views-demo.js';
 import usage from '../server/routes/usage.js';
-import probeSw from '../server/routes/probe-sw.js'; // TEMP
 
-export const ROUTES = { checkurl, corpus, feedback, further, health, join, llm, login, logout, read, reset, search, session, shared, store, usage, users, views, 'views-demo': viewsDemo, 'probe-sw': probeSw }; // probe-sw TEMP
+export const ROUTES = { checkurl, corpus, feedback, further, health, join, llm, login, logout, read, reset, search, session, shared, store, usage, users, views, 'views-demo': viewsDemo };
 
 export default async function handler(req, res) {
   const name = String(req.query?.route || '');
