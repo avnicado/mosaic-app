@@ -148,7 +148,7 @@ function atomLink(block) {
   return m ? m[1] : '';
 }
 
-async function pullRSS({ url, source, hint }, cap = 20) {
+export async function pullRSS({ url, source, hint }, cap = 20) {
   const xml = await getText(url);
   const isAtom = /<feed[\s>]/i.test(xml) && !/<rss[\s>]/i.test(xml);
   const blocks = isAtom
