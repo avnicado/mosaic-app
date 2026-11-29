@@ -23,10 +23,18 @@ The dev server mounts the real route handlers in `server/routes/` (same code
 as production, where they all run through one function, `api/[route].js`, to
 stay under the Hobby plan's 12-function limit). Without Upstash env vars the record is stored in `.data/`.
 
-**Claude fallback (local only).** If Groq is missing, down or rate-limited, the
+**Claude as the model.** Set `ANTHROPIC_API_KEY` (a Claude Console key) and
+every model call goes to Claude through the Anthropic API (`server/anthropic.js`,
+default model `claude-opus-5-5`, change it with `ANTHROPIC_MODEL`). Groq then
+becomes the backup: a call Claude can't answer (error, timeout, refusal) goes to
+Groq if `GROQ_API_KEY` is set. With no Anthropic key, Groq answers as before.
+This works the same on Vercel and locally.
+
+**Claude Code fallback (local only).** If Groq is missing, down or rate-limited, the
 local server answers with `claude -p --model sonnet` (the Claude Code CLI on this
 machine; images go through a temp file and the Read tool). `LLM_BACKEND=claude`
 forces it; `LLM_FALLBACK=off` disables it. `/api/session` reports which is active.
+`node scripts/anthropic-smoke.mjs` checks the Claude path and the Groq backup with stubs.
 
 **People.** You're the owner (sign in with `APP_PASSWORD`; leave the name empty).
 Anyone can create an account from the sign-in screen (name + password, no
@@ -47,7 +55,7 @@ read-only with the others from its page ("Share with others"). Locally without
 | `src/ui/promenade/` | The Promenade. The Mandala is where you lean (fields, parts, depth, a mood from the four moves, a hunch), all optional; `scoring.js`'s `composeLeanShelf` sets out five cards from the lit area only. With no lean the shelf is the open one (Near / Far / Open questions) the Desk reads. `node scripts/lean-smoke.mjs` checks the lean rules. |
 | `src/ui/views/`, `src/engine/views.js`, `server/views.js` | The views mandala, **admin (owner) only** for now. On a contested question it maps the views by their cruxes (specific claims they answer differently, not values they all claim): slices are views, rings are cruxes, cells are answers. A new wording is checked once, after its feed; older threads have a "Show the views" button. At most 2 Groq calls and one Tavily search per view per question, cached in the store; `/api/views` refuses anyone but the owner. `node scripts/views-smoke.mjs` checks it with stubs. |
 | `src/viewsdemo/`, `src/engine/viewsDemo.js`, `server/viewsDemo.js` | The newer views (mandala, ring pop-ups, real articles), shown under a contested thread's question, **owner only** for now. Three ready examples (`src/viewsdemo/examples/*.json`) cost nothing to show; any other question goes to `/api/views-demo` (owner only): 2 Groq calls, a Tavily search per view, every picked link opened, cached, capped per hour and per day (`VIEWS_DEMO_PER_HOUR`, `VIEWS_DEMO_PER_DAY`). The standalone /views page lives on the `claude/project-thread-3ayker` branch and is not built here. `node scripts/views-demo-smoke.mjs` checks it with stubs. |
-| `api/[route].js`, `server/routes/`, `server/` | Groq proxy (allowlisted models), Tavily search, link checks, record store (Upstash or file), single-password auth, daily Promenade corpus. |
+| `api/[route].js`, `server/routes/`, `server/` | Model proxy (Claude when `ANTHROPIC_API_KEY` is set, else Groq; allowlisted models), Tavily search, link checks, record store (Upstash or file), single-password auth, daily Promenade corpus. |
 
 ## Releases
 
@@ -63,5 +71,5 @@ they've seen syncs with their record (`m2:whatsnew-seen`).
 ## Deploy
 
 Deploy as a **new** Vercel project (this folder has no `.vercel` link on purpose):
-set `GROQ_API_KEY`, `TAVILY_API_KEY`, `APP_PASSWORD`, connect Upstash Redis,
+set `GROQ_API_KEY` (and/or `ANTHROPIC_API_KEY` for Claude), `TAVILY_API_KEY`, `APP_PASSWORD`, connect Upstash Redis,
 optionally `CRON_SECRET`, then `vercel --prod` from this folder.

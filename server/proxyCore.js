@@ -1,13 +1,18 @@
 // LLM proxy core — shared by the Vercel serverless function (api/llm.js)
 // and the Vite dev-server middleware (vite.config.js).
 //
-// Backed by Groq's free tier (console.groq.com — no card required): an
-// OpenAI-compatible chat-completions API, so the request/response shape here
-// is {model, messages, max_completion_tokens} in, {choices[0].message.content} out.
-// The key lives only here, server-side, read from GROQ_API_KEY. The browser
-// talks to /api/llm; nothing key-shaped ever ships to the client.
+// Two backends, chosen by which keys the server has:
+// - Claude (server/anthropic.js), whenever ANTHROPIC_API_KEY is set. Groq is
+//   then the backup, used when Claude errors, times out or declines.
+// - Groq's free tier (console.groq.com — no card required), when there is no
+//   Anthropic key: an OpenAI-compatible chat-completions API.
+// Either way the request/response shape here is OpenAI's: {model, messages,
+// max_tokens} in, {choices[0].message.content} out; server/anthropic.js
+// translates for Claude. Keys live only here, server-side. The browser talks
+// to /api/llm; nothing key-shaped ever ships to the client.
 
 import { claudeComplete, claudeForced, claudeFallbackOn, claudeModel } from './claudeCli.js';
+import { anthropicComplete, hasAnthropicKey, anthropicModel } from './anthropic.js';
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
@@ -47,16 +52,25 @@ function rateLimited(ip) {
   return entry.count > RATE_MAX_REQUESTS;
 }
 
+const hasGroqKey = () => !!process.env.GROQ_API_KEY;
+
+// Whether the server can answer model calls at all (Claude or Groq).
 export function hasKey() {
-  return !!process.env.GROQ_API_KEY;
+  return hasAnthropicKey() || hasGroqKey();
 }
 
-// Which backend answers: 'groq', or 'claude' (local `claude -p`, forced or as
-// a fallback when Groq is missing/down). Reported by /api/session.
+// Which backend answers: 'anthropic' (Claude through the API), 'groq', or
+// 'claude' (local `claude -p`, forced or as a fallback when the others are
+// missing/down). Reported by /api/session.
 export function llmBackends() {
+  const cli = claudeFallbackOn() ? 'claude' : null;
+  if (claudeForced()) return { primary: 'claude', fallback: null, claudeModel: claudeModel() };
+  if (hasAnthropicKey()) {
+    return { primary: 'anthropic', fallback: hasGroqKey() ? 'groq' : cli, anthropicModel: anthropicModel(), claudeModel: claudeModel() };
+  }
   return {
-    primary: claudeForced() ? 'claude' : (hasKey() ? 'groq' : (claudeFallbackOn() ? 'claude' : 'none')),
-    fallback: !claudeForced() && hasKey() && claudeFallbackOn() ? 'claude' : null,
+    primary: hasGroqKey() ? 'groq' : (cli || 'none'),
+    fallback: hasGroqKey() ? cli : null,
     claudeModel: claudeModel(),
   };
 }
@@ -93,7 +107,22 @@ export async function handleLLM(body, ip) {
   }
 
   if (claudeForced()) return viaClaude(messages, 'LLM_BACKEND=claude');
-  if (!hasKey()) {
+
+  // Claude first when the server has an Anthropic key; Groq (then the local
+  // CLI) only when Claude can't answer this one.
+  if (hasAnthropicKey()) {
+    const r = await anthropicComplete({ messages, max_tokens: Math.min(Number(max_tokens) || 1000, MAX_TOKENS_CAP), reasoning_effort });
+    if (r.ok) return { status: 200, json: r.json };
+    if (hasGroqKey()) {
+      console.warn(`[llm] Claude ${r.status}, using Groq: ${String(r.message).slice(0, 160)}`);
+    } else if (claudeFallbackOn()) {
+      return viaClaude(messages, `Claude API ${r.status}: ${String(r.message).slice(0, 80)}`);
+    } else {
+      return { status: r.status, json: { error: { type: 'anthropic_error', message: r.message } } };
+    }
+  }
+
+  if (!hasGroqKey()) {
     if (claudeFallbackOn()) return viaClaude(messages, 'no GROQ_API_KEY');
     return {
       status: 503,
