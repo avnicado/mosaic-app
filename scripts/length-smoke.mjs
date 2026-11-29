@@ -75,6 +75,7 @@ check('an item without a length gets an estimate, marked', est.minutes === 8 && 
 const kept = withLength({ url: 'https://example.org/x', minutes: 33, length_by: 'player' });
 check('a measured length is kept', kept.minutes === 33 && kept.length_by === 'player');
 check('lengths read plainly', lengthText(est) === 'about 8 min' && lengthText(kept) === '33 min' && fmtMinutes(95) === '1 hr 35 min');
+check('a day\'s total over 24 hours still reads', fmtMinutes(2710) === '45 hr 10 min' && fmtMinutes(0) === '' && lengthText({ minutes: 2000, length_by: 'page' }) === '');
 
 console.log(failed ? `\n${failed} length check(s) FAILED` : '\nall length checks passed');
 process.exit(failed ? 1 : 0);

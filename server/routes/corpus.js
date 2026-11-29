@@ -38,7 +38,9 @@ export default async function handler(req, res) {
 
   if (force || age > MAX_AGE_MS) {
     try {
-      const fresh = await buildCorpus({ log: () => {}, warn: (...a) => console.warn(...a) });
+      // Its own few dozen lines (feeds, scoring, the total use) fit Vercel's
+      // per-request log; per-call usage lines for the build are quiet (usage.js).
+      const fresh = await buildCorpus({ log: (...a) => console.log(...a), warn: (...a) => console.warn(...a) });
       corpus = fresh;
       try { await setBlob('corpus', JSON.stringify(fresh)); } catch (e) { console.warn('[corpus] cache write failed:', e.message); }
     } catch (e) {

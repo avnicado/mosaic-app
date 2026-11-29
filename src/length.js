@@ -59,8 +59,10 @@ export function withLength(item) {
   return { ...item, minutes: estimateMinutes(item), length_by: 'estimate' };
 }
 
+// Any positive span, so a day's total ("45 hr 10 min") reads too; a single
+// piece's length is checked with valid() before it gets here (lengthText).
 export function fmtMinutes(m) {
-  if (!valid(m)) return '';
+  if (!(Number.isFinite(m) && m > 0)) return '';
   const r = Math.round(m);
   if (r < 60) return t('{n} min', { n: r });
   const h = Math.floor(r / 60), mm = r % 60;

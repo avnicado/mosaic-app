@@ -5,6 +5,7 @@
 
 import { scoreItem, DOMAINS, SLOTS } from '../src/scoring.js';
 import { handleLLM } from './proxyCore.js';
+import { takeTally } from './usage.js';
 import { lengthFromFeedHtml, measureMany } from './length.js';
 import { withLength } from '../src/length.js';
 
@@ -299,6 +300,7 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
   // the keyword rules, and those cost least on Hacker News, whose links are
   // mostly technology anyway. scored[i] always belongs to pool[i].
   const order = pool.map((_, i) => i).sort((a, b) => rank(pool[a]) - rank(pool[b]));
+  takeTally('corpus-build'); // start the count from zero for this build
   log(`[corpus] scoring ${pool.length} items, ${SCORE_CONCURRENCY} at a time, until ${SCORE_BUDGET_MS}ms…`);
   const scored = new Array(pool.length);
   const perspAttrsUsed = new Set();
@@ -334,6 +336,8 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
   });
   log(`[corpus] lengths: ${measured} pages measured`, lengthBy);
 
+  const usage = takeTally('corpus-build');
+
   const domainCounts = {};
   const slotCounts = {};
   for (const s of scored) {
@@ -354,6 +358,7 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
       scoring: {
         bridgingFloor: 0.35,
         provenance,
+        usage, // model calls this build made: { calls, in, out, usd, byBackend }
         lengths: lengthBy,
         perspectiveAttributesUsed: [...perspAttrsUsed],
         note:
@@ -365,6 +370,6 @@ export async function buildCorpus({ log = console.log, warn = console.warn } = {
     items: scored,
   };
 
-  log(`[corpus] built ${scored.length} items`, provenance);
+  log(`[corpus] built ${scored.length} items in ${Date.now() - t0}ms`, JSON.stringify({ provenance, usage }));
   return corpus;
 }

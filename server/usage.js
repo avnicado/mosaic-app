@@ -43,6 +43,28 @@ export function cleanStep(s) {
   return typeof s === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(s) ? s : null;
 }
 
+// Steps that make hundreds of calls in one request get no line per call:
+// Vercel keeps only 256 log lines per request, and the daily collection's
+// per-call lines used them all before its own summary could be written.
+// Their calls still count in the store, and in the running tally below,
+// which the collection reads to log one total line and keep it in its meta.
+const QUIET_STEPS = new Set(String(process.env.LLM_USAGE_QUIET_STEPS ?? 'corpus-build').split(',').map((x) => x.trim()).filter(Boolean));
+const tallies = new Map(); // step → { calls, in, out, usd, byBackend }
+
+// → this process's totals for a step since the last take, and resets them.
+export function takeTally(step) {
+  const t = tallies.get(step) || { calls: 0, in: 0, out: 0, usd: 0, byBackend: {} };
+  tallies.delete(step);
+  return { ...t, usd: Number(t.usd.toFixed(6)) };
+}
+
+function addTally(step, backend, t, usd) {
+  const x = tallies.get(step) || { calls: 0, in: 0, out: 0, usd: 0, byBackend: {} };
+  x.calls += 1; x.in += t.input || 0; x.out += t.output || 0; x.usd += usd || 0;
+  x.byBackend[backend] = (x.byBackend[backend] || 0) + 1;
+  tallies.set(step, x);
+}
+
 const day = (now) => new Date(now).toISOString().slice(0, 10); // UTC
 const fieldSafe = (s) => String(s || 'unknown').replace(/[|\s]/g, '_').slice(0, 60);
 
@@ -52,7 +74,8 @@ export async function recordUsage({ backend, step, parts, ms = null, status = 20
   const counts = {};
   for (const t of parts || []) {
     const usd = estimateUsd(backend, t);
-    try {
+    addTally(step, backend, t, usd);
+    if (!QUIET_STEPS.has(step)) try {
       console.log('[llm-usage] ' + JSON.stringify({
         backend, model: t.model, step, status,
         in: t.input, out: t.output, cache_read: t.cacheRead, cache_write: t.cacheWrite,
