@@ -13,7 +13,9 @@ process.env.MOSAIC_DATA_DIR = dir;
 process.env.ANTHROPIC_API_KEY = 'test-anthropic';
 process.env.GROQ_API_KEY = 'test-groq';
 process.env.LLM_FALLBACK = 'off';
-delete process.env.VERCEL; delete process.env.PERSPECTIVE_API_KEY; delete process.env.GROQ_FIRST_STEPS;
+delete process.env.VERCEL; delete process.env.PERSPECTIVE_API_KEY;
+// GROQ_FIRST=1 tries the collection on Groq first (one call at a time).
+if (process.env.GROQ_FIRST) process.env.GROQ_FIRST_STEPS = 'corpus-build'; else delete process.env.GROQ_FIRST_STEPS;
 
 const CLAUDE_MS = Number(process.env.CLAUDE_MS || 2500);
 const GROQ_FREE_CALLS = Number(process.env.GROQ_FREE_CALLS || 6);
@@ -76,7 +78,7 @@ console.log(`\nbuild took ${ms}ms · ${items.length} items · Groq ${calls.groq}
 check('the build finishes inside 55s (Vercel stops it at 60s)', ms < 55_000, `${ms}ms`);
 check('every item is scored, in pool order', items.length > 200 && items.every((it) => it && it.scored_by), String(items.length));
 check('Hacker News keeps to its share', hnShare <= 36, String(hnShare));
-check('Groq gets one call at a time and is not asked again soon after it says wait', calls.groq429 <= 3 && calls.groq >= GROQ_FREE_CALLS, `${calls.groq} calls, ${calls.groq429} told to wait`);
+check('Groq is asked only as planned', process.env.GROQ_FIRST ? (calls.groq429 <= 3 && calls.groq >= GROQ_FREE_CALLS) : calls.groq === 0, `${calls.groq} calls, ${calls.groq429} told to wait`);
 check('most items are scored by a model, not the keyword rules', (prov.llm || 0) > items.length * 0.7, JSON.stringify(prov));
 check('what is left to the keyword rules is mostly Hacker News', items.filter((it) => it.scored_by === 'heuristic' && it.source !== 'Hacker News').length <= Math.max(5, (prov.heuristic || 0) / 2), JSON.stringify(prov));
 

@@ -96,11 +96,12 @@ async function viaClaude(messages, why, step = null) {
 // request is wrong"): auth/billing, rate limits, and server-side failures.
 const GROQ_DOWN = (status) => status === 401 || status === 403 || status === 429 || status >= 500;
 
-// Steps that ask Groq first and use Claude only as the backup. The daily
-// collection scores a few hundred articles, where Groq's free tier costs
-// nothing; everything people read directly stays on Claude first.
+// Steps that ask Groq first and use Claude only as the backup. None by
+// default: Claude scores the daily collection too (a few cents a rebuild).
+// Setting GROQ_FIRST_STEPS=corpus-build moves the collection to Groq first;
+// its free tier answers only a few calls a minute, though.
 // GROQ_FIRST_STEPS (comma-separated) replaces the list when set.
-const GROQ_FIRST_DEFAULT = ['corpus-build'];
+const GROQ_FIRST_DEFAULT = [];
 const groqFirst = (step) => (process.env.GROQ_FIRST_STEPS != null
   ? process.env.GROQ_FIRST_STEPS.split(',').map((x) => x.trim()).filter(Boolean)
   : GROQ_FIRST_DEFAULT).includes(step);

@@ -204,8 +204,8 @@ export function hashString(s) {
 
 // ---- LLM classifier transport ------------------------------------------------
 // Goes through the SAME proxy every other LLM call on the site uses
-// (server/proxyCore.js; for this step Groq first, one call at a time, and
-// Claude for the rest) instead of a separate Groq-only key check — so corpus scoring
+// (server/proxyCore.js: Claude, with Groq as the backup) instead of a
+// separate Groq-only key check — so corpus scoring
 // works wherever the rest of the site's LLM calls already work, with no
 // extra env flag to remember. In-process call (no HTTP hop): this module
 // already runs inside the same serverless function as /api/llm.
