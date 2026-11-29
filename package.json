@@ -14,7 +14,8 @@
     "release-check": "node scripts/release-check.mjs",
     "i18n-check": "node scripts/i18n-check.mjs",
     "hebrew-search-smoke": "node scripts/hebrew-search-smoke.mjs",
-    "anthropic-smoke": "node scripts/anthropic-smoke.mjs"
+    "anthropic-smoke": "node scripts/anthropic-smoke.mjs",
+    "reset-smoke": "node scripts/reset-smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

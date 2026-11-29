@@ -96,6 +96,53 @@ function Join({ code, valid, onDone, onBack }) {
   );
 }
 
+// code: a one-time password reset link the owner made. Only the password changes.
+function Reset({ code, onDone }) {
+  const [info, setInfo] = useState(null); // { valid, name }
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    fetch(`/api/reset?code=${encodeURIComponent(code)}`, { cache: 'no-store' })
+      .then((r) => r.json()).then((j) => setInfo({ valid: !!j.valid, name: j.name || '' }))
+      .catch(() => setInfo({ valid: false, name: '' }));
+  }, [code]);
+  const submit = async (e) => {
+    e.preventDefault();
+    if (pw !== pw2) { setError(t("The passwords don't match.")); return; }
+    setBusy(true); setError(null);
+    try {
+      await post('/api/reset', { code, password: pw });
+      history.replaceState(null, '', location.pathname + location.hash);
+      onDone();
+    } catch (e2) { setError(e2.message); } finally { setBusy(false); }
+  };
+  if (!info) return <div style={shell} />;
+  return (
+    <div style={shell}>
+      <form onSubmit={submit} style={{ width: '100%', maxWidth: 360 }}>
+        <h1 style={title}>{t('Set a new password')}</h1>
+        {!info.valid ? (
+          <>
+            <p style={err}>{t('This reset link is no longer valid. Ask for a new one.')}</p>
+            <p style={{ ...sub, marginTop: 18, textAlign: 'center' }}><a href="#" onClick={(e) => { e.preventDefault(); history.replaceState(null, '', location.pathname + location.hash); onDone(); }} style={link}>{t('Sign in')}</a></p>
+          </>
+        ) : (
+          <>
+            <p style={sub}>{t('For {name}. Your threads and Desk stay as they are.', { name: <b>{info.name}</b> })}</p>
+            <input type="text" autoComplete="username" value={info.name} readOnly hidden />
+            <input style={field} autoFocus type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={t('Choose a password (8+ characters)')} />
+            <input style={field} type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder={t('Password again')} />
+            <button type="submit" disabled={busy || pw.length < 8} style={primary}>{busy ? t('Saving…') : t('Save and sign in')}</button>
+            {error && <p style={err}>{error}</p>}
+          </>
+        )}
+      </form>
+    </div>
+  );
+}
+
 const BADGE = {
   pending: null,
   get offline() { return t('Not saved to the server yet — retrying'); },
@@ -118,6 +165,7 @@ function SyncBadge() {
 function Root() {
   const [state, setState] = useState({ phase: 'checking' });
   const invite = new URLSearchParams(location.search).get('invite');
+  const [reset, setReset] = useState(() => new URLSearchParams(location.search).get('reset'));
 
   const start = async () => {
     setState({ phase: 'checking' });
@@ -141,9 +189,11 @@ function Root() {
       fetch('/api/logout', { method: 'POST' }).finally(() => { location.replace(location.pathname); });
       return;
     }
+    if (reset) return; // the reset page signs them in, then calls start()
     start();
   }, []);
 
+  if (reset) return <Reset code={reset} onDone={() => { setReset(null); start(); }} />;
   if (state.phase === 'join') return <Join code={invite} valid={state.valid} onDone={start} />;
   if (state.phase === 'signup') return <Join valid onDone={start} onBack={() => setState({ ...state, phase: 'login' })} />;
   if (state.phase === 'login') return <Login mode={state.mode} signup={state.signup} onSignup={() => setState({ ...state, phase: 'signup' })} onDone={start} />;

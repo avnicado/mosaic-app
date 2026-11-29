@@ -5,6 +5,8 @@
 //   m2:record:<userId>   every other user's record
 //   m2:users             userId → user JSON        (server/users.js)
 //   m2:invites           code → invite JSON        (server/users.js)
+//   m2:resets            code → password-reset link JSON (server/users.js)
+//   m2:resets-used       code → times used (claims a reset link once)
 //   m2:shared            "<userId>:<threadId>" → shared-thread snapshot JSON
 //   m2:feedback          noteId → alpha feedback JSON  (server/feedback.js)
 //   m2:corpus-extra:<generatedAt>  url-hash → item found by a live search for a

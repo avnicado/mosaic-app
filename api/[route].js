@@ -12,6 +12,7 @@ import llm from '../server/routes/llm.js';
 import login from '../server/routes/login.js';
 import logout from '../server/routes/logout.js';
 import read from '../server/routes/read.js';
+import reset from '../server/routes/reset.js';
 import search from '../server/routes/search.js';
 import session from '../server/routes/session.js';
 import shared from '../server/routes/shared.js';
@@ -21,7 +22,7 @@ import views from '../server/routes/views.js';
 import viewsDemo from '../server/routes/views-demo.js';
 import usage from '../server/routes/usage.js';
 
-export const ROUTES = { checkurl, corpus, feedback, further, health, join, llm, login, logout, read, search, session, shared, store, usage, users, views, 'views-demo': viewsDemo };
+export const ROUTES = { checkurl, corpus, feedback, further, health, join, llm, login, logout, read, reset, search, session, shared, store, usage, users, views, 'views-demo': viewsDemo };
 
 export default async function handler(req, res) {
   const name = String(req.query?.route || '');

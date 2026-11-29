@@ -7,14 +7,17 @@
 // gets a private record of their own (server/store.js → recordHash).
 
 import crypto from 'node:crypto';
-import { hashGetAll, hashGet, hashUpdate, hashDrop, recordHash } from './store.js';
+import { hashGetAll, hashGet, hashUpdate, hashIncr, hashDrop, recordHash } from './store.js';
 
 const USERS = 'm2:users';
 const INVITES = 'm2:invites';
+const RESETS = 'm2:resets';
+const RESETS_USED = 'm2:resets-used'; // code → use count, so a link works once even when two tabs race
 const SHARED = 'm2:shared';
 // People besides the owner. No limit unless MAX_USERS is set to a positive number.
 export const MAX_MEMBERS = Number(process.env.MAX_USERS) > 0 ? Number(process.env.MAX_USERS) : Infinity;
 const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
+export const RESET_TTL_MS = 3 * 24 * 3600 * 1000;
 
 export const ownerName = () => (process.env.OWNER_NAME || 'owner').trim();
 export const OWNER = () => ({ id: 'owner', name: ownerName(), role: 'owner' });
@@ -83,6 +86,52 @@ export async function checkInvite(code) {
   return inv;
 }
 
+// ---- password resets ----------------------------------------------------------------
+// There's no email on file, so the owner makes a one-time link and sends it to
+// the member. Using it changes only the member's salt and hash: their record,
+// threads and Desk stay as they are. One open link per member; a new one
+// replaces the last.
+const parseAll = (raw) => Object.values(raw).map((v) => { try { return JSON.parse(v); } catch { return null; } }).filter(Boolean);
+const resetOpen = (r, now = Date.now()) => r && !r.usedAt && r.expiresAt > now;
+
+export async function listResets() {
+  return parseAll(await hashGetAll(RESETS)).filter((r) => resetOpen(r)).sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function createReset(userId) {
+  const user = userId && userId !== 'owner' ? await getUser(String(userId)) : null;
+  if (!user) throw Object.assign(new Error('No such member.'), { status: 404 });
+  // Drop this member's earlier links, and any used or expired ones, as we go.
+  const stale = parseAll(await hashGetAll(RESETS)).filter((r) => r.userId === user.id || !resetOpen(r)).map((r) => r.code);
+  const reset = { code: crypto.randomBytes(18).toString('base64url'), userId: user.id, createdAt: Date.now(), expiresAt: Date.now() + RESET_TTL_MS, usedAt: null };
+  await hashUpdate(RESETS, { set: { [reset.code]: JSON.stringify(reset) }, ...(stale.length ? { del: stale } : {}) });
+  return reset;
+}
+
+export const revokeReset = (code) => hashUpdate(RESETS, { del: [String(code)] });
+
+// → { reset, user } while the link is good, else null.
+export async function checkReset(code) {
+  const raw = code && await hashGet(RESETS, String(code));
+  let reset = null;
+  try { reset = raw ? JSON.parse(raw) : null; } catch {}
+  if (!resetOpen(reset)) return null;
+  const user = await getUser(reset.userId);
+  return user && user.id !== 'owner' ? { reset, user } : null;
+}
+
+export async function resetPassword(code, password) {
+  const found = await checkReset(code);
+  if (!found) throw Object.assign(new Error('This reset link is no longer valid — ask for a new one.'), { status: 410 });
+  if (typeof password !== 'string' || password.length < 8) throw Object.assign(new Error('Use a password of at least 8 characters.'), { status: 400 });
+  // Claim the link atomically, then mark it used, before touching the password.
+  if (await hashIncr(RESETS_USED, found.reset.code, 1, 30 * 24 * 3600) > 1) throw Object.assign(new Error('This reset link is no longer valid — ask for a new one.'), { status: 410 });
+  await hashUpdate(RESETS, { set: { [found.reset.code]: JSON.stringify({ ...found.reset, usedAt: Date.now() }) } });
+  const user = { ...found.user, ...hashPassword(password), passwordResetAt: Date.now() };
+  await hashUpdate(USERS, { set: { [user.id]: JSON.stringify(user) } });
+  return user;
+}
+
 // Validate and store a new member. Shared by invites and open sign-up.
 async function createMember(name, password) {
   const clean = String(name || '').trim().replace(/\s+/g, ' ');
@@ -116,6 +165,8 @@ export async function removeUser(id) {
   if (!id || id === 'owner') throw Object.assign(new Error("The owner can't be removed."), { status: 400 });
   await hashUpdate(USERS, { del: [id] });
   await hashDrop(recordHash(id));
+  const resets = parseAll(await hashGetAll(RESETS)).filter((r) => r.userId === id).map((r) => r.code);
+  if (resets.length) await hashUpdate(RESETS, { del: resets });
   const shared = await hashGetAll(SHARED);
   const mine = Object.keys(shared).filter((k) => k.startsWith(`${id}:`));
   if (mine.length) await hashUpdate(SHARED, { del: mine });

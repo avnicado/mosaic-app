@@ -164,7 +164,8 @@ function People() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [fresh, setFresh] = useState(null); // the invite just created (show its link)
-  const [copied, setCopied] = useState(false);
+  const [freshReset, setFreshReset] = useState(null); // the reset link just made
+  const [copied, setCopied] = useState(null); // the link last copied
   const load = async () => {
     try {
       const res = await fetch('/api/users', { cache: 'no-store' });
@@ -180,18 +181,22 @@ function People() {
       const res = await fetch('/api/users', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const j = await res.json();
       if (!res.ok) throw new Error(j?.error?.message || t('Failed ({status})', { status: res.status }));
-      if (j.invite) { setFresh(j.invite); setCopied(false); }
+      if (j.invite) { setFresh(j.invite); setCopied(null); }
+      if (j.reset) { setFreshReset(j.reset); setCopied(null); }
       await load();
     } catch (e) { setError(e.message); }
   };
   const linkFor = (code) => `${location.origin}/?invite=${code}`;
-  const copy = async (code) => { try { await navigator.clipboard.writeText(linkFor(code)); setCopied(true); } catch { setCopied(false); } };
+  const resetLinkFor = (code) => `${location.origin}/?reset=${code}`;
+  const copy = async (link) => { try { await navigator.clipboard.writeText(link); setCopied(link); } catch { setCopied(null); } };
   const remove = (u) => {
     if (!confirm(t('Remove {name}? Their account, every thread they hold, and anything they shared are deleted. This cannot be undone.', { name: u.name }))) return;
     act({ action: 'remove', id: u.id });
   };
   const users = data?.users || [];
   const invites = data?.invites || [];
+  const resets = data?.resets || [];
+  const nameOf = (id) => users.find((u) => u.id === id)?.name || '';
   // max is null when there is no limit.
   const room = !data ? 0 : data.max == null ? Infinity : data.max - users.length - invites.length;
   return (
@@ -202,7 +207,7 @@ function People() {
       {users.length > 0 && (
         <ul className="set-people">
           {users.map((u) => (
-            <li key={u.id}><span className="serif">{u.name}</span><span className="muted">{t('joined {date}', { date: u.createdAt ? fmt(u.createdAt) : '' })}</span><button className="btn link" onClick={() => remove(u)}>{t('Remove')}</button></li>
+            <li key={u.id}><span className="serif">{u.name}</span><span className="muted">{t('joined {date}', { date: u.createdAt ? fmt(u.createdAt) : '' })}</span><button className="btn link" onClick={() => act({ action: 'reset', id: u.id })}>{t('Reset password')}</button><button className="btn link" onClick={() => remove(u)}>{t('Remove')}</button></li>
           ))}
         </ul>
       )}
@@ -214,11 +219,28 @@ function People() {
               <li key={i.code}>
                 <code className="set-code">{linkFor(i.code)}</code>
                 <span className="muted">{t('expires {date}', { date: fmt(i.expiresAt) })}</span>
-                <button className="btn link" onClick={() => copy(i.code)}>{copied && fresh?.code === i.code ? t('Copied') : t('Copy')}</button>
+                <button className="btn link" onClick={() => copy(linkFor(i.code))}>{copied === linkFor(i.code) ? t('Copied') : t('Copy')}</button>
                 <button className="btn link" onClick={() => act({ action: 'revoke', code: i.code })}>{t('Revoke')}</button>
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {resets.length > 0 && (
+        <>
+          <div className="label" style={{ marginTop: 12 }}>{t('Password reset links')}</div>
+          <ul className="set-people">
+            {resets.map((r) => (
+              <li key={r.code}>
+                <span className="serif">{nameOf(r.userId)}</span>
+                <code className="set-code">{resetLinkFor(r.code)}</code>
+                <span className="muted">{t('expires {date}', { date: fmt(r.expiresAt) })}</span>
+                <button className="btn link" onClick={() => copy(resetLinkFor(r.code))}>{copied === resetLinkFor(r.code) ? t('Copied') : t('Copy')}</button>
+                <button className="btn link" onClick={() => act({ action: 'revoke-reset', code: r.code })}>{t('Revoke')}</button>
+              </li>
+            ))}
+          </ul>
+          {freshReset && resets.some((r) => r.code === freshReset.code) && <p className="set-help">{t('Send {name} their link. It works once and expires in 3 days. Their threads and Desk stay as they are.', { name: nameOf(freshReset.userId) })}</p>}
         </>
       )}
       <div className="set-row" style={{ marginTop: 12 }}>
