@@ -531,8 +531,24 @@ export function Result({ map, embedded = false, ringItems = null, onRingItems = 
   const closeAll = () => { setFocus(null); setRing(null); setShow(null); };
   const ringOpen = show === 'ring' && ring != null;
   const viewOpen = show === 'view' && !!focus;
-  // Closing a ring's pop-up keeps the view that was tapped highlighted.
-  const closeRing = React.useCallback(() => { setRing(null); setShow(null); }, []);
+  // Closing a ring's pop-up keeps a view picked from its name or list
+  // highlighted, but not one that only lit up because a piece was tapped.
+  const fromCell = useRef(false);
+  const closeRing = React.useCallback(() => {
+    setRing(null); setShow(null);
+    if (fromCell.current) { fromCell.current = false; setFocus(null); }
+  }, []);
+  // Tapping or clicking anywhere that isn't a control clears the highlight.
+  useEffect(() => {
+    if (!focus && ring == null) return undefined;
+    const away = (e) => {
+      if (e.target.closest?.('button, a, input, textarea, select, summary, label, [role="button"], [role="tab"], .vd-pop, .vd-detail, .vd-col-panel, .vd-scrim')) return;
+      fromCell.current = false;
+      closeAll();
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [focus, ring]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!viewOpen || wide) return;
     const esc = (e) => { if (e.key === 'Escape') closeAll(); };
@@ -547,11 +563,11 @@ export function Result({ map, embedded = false, ringItems = null, onRingItems = 
     return () => window.removeEventListener('mosaic:views-ring', open);
   }, [embedded, mapKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A view's case: tap its name, its row or its tag.
-  const pickView = (id) => { setFocus(id); setRing(null); setShow(id ? 'view' : null); };
+  const pickView = (id) => { fromCell.current = false; setFocus(id); setRing(null); setShow(id ? 'view' : null); };
   // A question: tap its ring number or its card.
   const pickRing = (k) => { setRing(k); setShow(k == null ? null : 'ring'); };
   // A cell: that view on that question.
-  const pickCell = (id, k) => { setFocus(id); setRing(k); setShow('ring'); };
+  const pickCell = (id, k) => { fromCell.current = true; setFocus(id); setRing(k); setShow('ring'); };
   // Tags in the question list only highlight; they don't open anything.
   const sources = SOURCE_COUNT(map);
   const mapped = map.status === 'mapped';
