@@ -14,6 +14,8 @@ const INVITES = 'm2:invites';
 const RESETS = 'm2:resets';
 const RESETS_USED = 'm2:resets-used'; // code → use count, so a link works once even when two tabs race
 const SHARED = 'm2:shared';
+const PROFILES = 'm2:profiles'; // userId → { snapshot, updatedAt }: what friends see
+const FRIENDS = 'm2:friends';   // userId → [userId]: the people allowed to see that profile
 // People besides the owner. No limit unless MAX_USERS is set to a positive number.
 export const MAX_MEMBERS = Number(process.env.MAX_USERS) > 0 ? Number(process.env.MAX_USERS) : Infinity;
 const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -170,6 +172,13 @@ export async function removeUser(id) {
   const shared = await hashGetAll(SHARED);
   const mine = Object.keys(shared).filter((k) => k.startsWith(`${id}:`));
   if (mine.length) await hashUpdate(SHARED, { del: mine });
+  await hashUpdate(PROFILES, { del: [id] });
+  await hashUpdate(FRIENDS, { del: [id] });
+  // Take them off everyone else's friends list too.
+  const lists = parseFriends(await hashGetAll(FRIENDS));
+  const set = {};
+  for (const [owner, ids] of Object.entries(lists)) if (ids.includes(id)) set[owner] = JSON.stringify(ids.filter((x) => x !== id));
+  if (Object.keys(set).length) await hashUpdate(FRIENDS, { set });
   invalidate();
 }
 
@@ -183,3 +192,26 @@ export async function listShared() {
 export const putShared = (userId, threadId, snapshot) =>
   hashUpdate(SHARED, { set: { [`${userId}:${threadId}`]: JSON.stringify({ ...snapshot, updatedAt: Date.now() }) } });
 export const dropShared = (userId, threadId) => hashUpdate(SHARED, { del: [`${userId}:${threadId}`] });
+
+// ---- profiles (opt-in, friends only) ------------------------------------------------------
+// A profile is a snapshot the owner's own device builds from their record, with
+// only what they chose to share in it. Friendship is one way: the people I add
+// are the people who can open my profile.
+function parseFriends(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(raw || {})) { try { const a = JSON.parse(v); if (Array.isArray(a)) out[k] = a.filter((x) => typeof x === 'string'); } catch { /* skip */ } }
+  return out;
+}
+export async function getFriends(userId) {
+  const v = await hashGet(FRIENDS, userId);
+  try { const a = JSON.parse(v || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+export const setFriends = (userId, ids) => hashUpdate(FRIENDS, { set: { [userId]: JSON.stringify([...new Set(ids)]) } });
+export const allFriends = async () => parseFriends(await hashGetAll(FRIENDS));
+export async function getProfile(userId) {
+  const v = await hashGet(PROFILES, userId);
+  try { return v ? JSON.parse(v) : null; } catch { return null; }
+}
+export async function listProfileOwners() { return Object.keys(await hashGetAll(PROFILES)); }
+export const putProfile = (userId, snapshot) => hashUpdate(PROFILES, { set: { [userId]: JSON.stringify({ snapshot, updatedAt: Date.now() }) } });
+export const dropProfile = (userId) => hashUpdate(PROFILES, { del: [userId] });

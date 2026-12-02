@@ -1,7 +1,7 @@
 {
   "name": "mosaic-app",
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "type": "module",
   "description": "Mosaic — hold questions over time; four composed items per session; see what actually moved.",
   "scripts": {
@@ -16,7 +16,8 @@
     "i18n-check": "node scripts/i18n-check.mjs",
     "hebrew-search-smoke": "node scripts/hebrew-search-smoke.mjs",
     "anthropic-smoke": "node scripts/anthropic-smoke.mjs",
-    "reset-smoke": "node scripts/reset-smoke.mjs"
+    "reset-smoke": "node scripts/reset-smoke.mjs",
+    "profile-smoke": "node scripts/profile-smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

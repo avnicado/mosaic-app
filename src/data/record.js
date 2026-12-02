@@ -148,6 +148,16 @@ export const getSettings = () => ({ ratings: true, ...(read('settings') || {}) }
 export const setSettings = (patch) => { write('settings', { ...getSettings(), ...patch }); changed(); };
 
 // Per-device UI state (not synced — see LOCAL_ONLY in sync.js).
+// What the profile shares, and with whom. Off ('none') until the person turns it on.
+// lv: per part, 0 Outline · 1 Topics · 2 Questions · 3 Everything. hidden: fields left out.
+// wrong: summary lines the person flagged, so the rewrite avoids them. summary: the last one written.
+export const PROFILE_DEFAULTS = { aud: 'none', lv: { summary: 1, mosaic: 1, goals: 1 }, hidden: [], wrong: [], summary: null };
+export function getProfile() {
+  const p = read('profile') || {};
+  return { ...PROFILE_DEFAULTS, ...p, lv: { ...PROFILE_DEFAULTS.lv, ...(p.lv || {}) }, hidden: p.hidden || [], wrong: p.wrong || [] };
+}
+export const setProfile = (patch) => { write('profile', { ...getProfile(), ...patch }); changed(); };
+
 export const getUI = () => read('ui') || {};
 export const setUI = (patch) => { write('ui', { ...getUI(), ...patch }); };
 

@@ -11,6 +11,18 @@
 
 export const RELEASES = [
   {
+    version: '0.11.0',
+    date: '2026-12-02',
+    title: 'Profiles, for friends you add',
+    summary: 'You now have a profile: a summary Mosaic writes, your Library mosaic and how your quests and questions are going. It stays off until you turn it on, and only friends you add can open it.',
+    changes: [
+      { kind: 'new', text: 'Profile, in the sidebar, shows what your friends would see. There’s no bio to write: Mosaic writes a short summary from your record and rewrites it each week.' },
+      { kind: 'new', text: 'Choose how much each part shows, from an outline of your fields up to every item and note, and leave out any field you’d rather keep to yourself.' },
+      { kind: 'new', text: 'Turn your profile on for friends you add by their Mosaic name. Adding someone lets them see yours; they add you to let you see theirs.' },
+      { kind: 'new', text: 'A line in your summary that’s wrong can be clicked away, and the summary is rewritten without it.' },
+    ],
+  },
+  {
     version: '0.10.0',
     date: '2026-11-25',
     title: 'Mosaic in Hebrew',

@@ -7,5 +7,6 @@ import quests from './quests.js';
 import viewsdemo from './viewsdemo.js';
 import promenade from './promenade.js';
 import settings from './settings.js';
+import profile from './profile.js';
 
-export default { ...common, ...shell, ...thread, ...quests, ...viewsdemo, ...promenade, ...settings };
+export default { ...common, ...shell, ...thread, ...quests, ...viewsdemo, ...promenade, ...settings, ...profile };

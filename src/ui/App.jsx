@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import './app.css';
-import { useRoute, go, threadPath, sharedPath, questPath } from './router.js';
+import { useRoute, go, threadPath, sharedPath, questPath, profilePath } from './router.js';
 import { useRecord } from '../data/hooks.js';
 import * as R from '../data/record.js';
 import Desk from './pages/Desk.jsx';
@@ -13,6 +13,8 @@ import Quests from './pages/Quests.jsx';
 import QuestPage from './pages/QuestPage.jsx';
 import SharedThread from './pages/SharedThread.jsx';
 import WhatsNew from './pages/WhatsNew.jsx';
+import Profile, { FriendProfile } from './pages/Profile.jsx';
+import { startProfiles, subscribeProfiles, getProfilesVersion, getProfilesState } from '../data/profile.js';
 import './pages/whatsnew.css';
 import { useHasUnseen } from '../data/whatsnew.js';
 import { CURRENT_VERSION } from '../releases.js';
@@ -76,10 +78,12 @@ function Sidebar({ route, onNavigate }) {
       )}
       {showClosed && closed.map((t) => threadLink(t, 'closed'))}
       <SharedSection route={route} onNavigate={onNavigate} />
+      <FriendsSection route={route} onNavigate={onNavigate} />
       <div className="side-spacer" />
       <div className="side-foot">
         {link('promenade', '/promenade', t('Promenade'), 'promenade')}
         {link('library', '/library', t('Library'), 'library')}
+        {link('profile', '/profile', t('Profile'), 'hold')}
         <WhatsNewLink active={route.name === 'whats-new'} onNavigate={onNavigate} />
         <FeedbackButton page={route.name} />
         {link('settings', '/settings', t('Settings'), 'settings', unreadFeedback)}
@@ -119,6 +123,23 @@ function SharedSection({ route, onNavigate }) {
   );
 }
 
+function FriendsSection({ route, onNavigate }) {
+  useSyncExternalStore(subscribeProfiles, getProfilesVersion);
+  const { shared } = getProfilesState();
+  if (!shared.length) return null;
+  return (
+    <>
+      <div className="side-section">{t('Friends’ profiles')}</div>
+      {shared.map((s) => (
+        <a key={s.owner.id} href={'#' + profilePath(s.owner.id)} onClick={onNavigate}
+          className={`side-thread ${route.name === 'friend' && route.userId === s.owner.id ? 'active' : ''}`}>
+          <span className="clamp">{s.owner.name}</span>
+        </a>
+      ))}
+    </>
+  );
+}
+
 function SignedInAs() {
   const { user, mode } = getSessionInfo();
   if (!user || (mode === 'open' && user.role === 'owner')) return null;
@@ -135,7 +156,7 @@ export default function App() {
   // label is built again in the new language.
   const lang = useLang();
   useEffect(() => { applyDocument(); }, [lang]);
-  useEffect(() => { startSharing(); }, []);
+  useEffect(() => { startSharing(); startProfiles(); }, []);
   const route = useRoute();
   const unseen = useHasUnseen();
   const [drawer, setDrawer] = useState(false);
@@ -152,6 +173,8 @@ export default function App() {
     case 'quest': page = exists ? <QuestPage key={route.id} id={route.id} /> : null; break;
     case 'promenade': page = <Promenade />; break;
     case 'library': page = <Library />; break;
+    case 'profile': page = <Profile />; break;
+    case 'friend': page = <FriendProfile key={route.userId} userId={route.userId} />; break;
     case 'settings': page = <Settings />; break;
     case 'whats-new': page = <WhatsNew />; break;
     default: page = <Desk />;

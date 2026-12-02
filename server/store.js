@@ -8,6 +8,8 @@
 //   m2:resets            code → password-reset link JSON (server/users.js)
 //   m2:resets-used       code → times used (claims a reset link once)
 //   m2:shared            "<userId>:<threadId>" → shared-thread snapshot JSON
+//   m2:profiles          userId → profile snapshot JSON (only what they chose to share)
+//   m2:friends           userId → JSON list of the userIds who may open that profile
 //   m2:feedback          noteId → alpha feedback JSON  (server/feedback.js)
 //   m2:corpus-extra:<generatedAt>  url-hash → item found by a live search for a
 //                        thin lean, added to that day's pool (server/further.js)
