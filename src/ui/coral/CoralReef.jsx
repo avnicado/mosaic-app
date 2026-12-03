@@ -10,7 +10,7 @@ import './coral.css';
 import { t, tp, loc } from '../../i18n/index.js';
 
 const SLOT_W = 168, ROW_H = 208, BASE_FROM_BOTTOM = 50;
-const INK = '#4a4038', PANEL = '#faf6ee';
+const INK = 'var(--ink-soft)', PANEL = 'var(--panel)'; // #4a4038 and #faf6ee in light; follow dark mode
 const fmt = (ts) => new Date(ts).toLocaleDateString(loc(), { month: 'short', day: 'numeric', year: 'numeric' });
 
 function useNarrow() {

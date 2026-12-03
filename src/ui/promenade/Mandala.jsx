@@ -17,6 +17,7 @@ import {
 } from './tiles.js';
 import ShelfCard from './ShelfCard.jsx';
 import { t, tp } from '../../i18n/index.js';
+import { useDark } from '../../theme.js';
 import './mandala.css';
 
 // Shown text is read through getters, so it follows a language change.
@@ -102,6 +103,7 @@ function whyHere(it, lit, stems) {
 }
 
 export default function Mandala({ items, lean, setLean, held, holdKey, dev, further, widen }) {
+  const dark = useDark();
   const phone = useMedia('(max-width: 600px)');
   const noHover = useMedia('(hover: none)');
   const sheet = phone || noHover;
@@ -273,8 +275,9 @@ export default function Mandala({ items, lean, setLean, held, holdKey, dev, furt
   const looking = further && (further.status === 'waiting' || further.status === 'looking');
 
   // ---- drawing ----
-  const fillOf = (t) => (!leaning || fits(t.it) ? hsl(t.col) : greyed(t.col));
-  const inkOf = (t) => (leaning && !fits(t.it) ? 'var(--ink-faded)' : t.col.l < 54 ? 'var(--on-dark)' : 'var(--ink)');
+  const fillOf = (t) => (!leaning || fits(t.it) ? hsl(t.col) : greyed(t.col, dark));
+  // --on-light is set only in dark mode (dark.css), where --ink is light: a light tile keeps dark ink.
+  const inkOf = (t) => (leaning && !fits(t.it) ? 'var(--ink-faded)' : t.col.l < 54 ? 'var(--on-dark)' : 'var(--on-light, var(--ink))');
   const rimPx = phone ? (zoom ? 12.5 : 10.5) : zoom ? 13 : 11.5;
 
   // One name per field (or part), across all the wedges it is laid in.

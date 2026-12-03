@@ -1,0 +1,156 @@
+/* Mosaic after dark: the same notebook by lamplight. Warm near-black paper,
+   parchment-coloured ink, the oxblood lifted to a brick red so it still reads,
+   sage and gold brightened to match. Only applies under <html data-theme="dark">
+   (src/theme.js); the light look in the other files is untouched.
+
+   Everything here either swaps a token or covers a colour that a light-mode
+   rule types out. A fill that carries light text (the primary button, the
+   badge) uses --accent-fill, deeper than --accent, which is tuned for text. */
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1b1814;
+  --bg-deep: #151310;
+  --panel: #23201b;
+  --field: #191612;
+  --highlight: #352c20;
+  --ink: #ece4d5;
+  --ink-soft: #c8bca9;
+  --ink-faded: #938775;
+  --rule: #3e372d;
+  --rule-soft: #2e2923;
+  --accent: #d6684f;
+  --accent-soft: #e2826b;
+  --accent-fill: #a63e2d;
+  --accent-fill-hover: #b94b38;
+  --on-dark: #fbf6ee;
+  --on-light: #1a1612;
+  --sage: #a2ad8a;
+  --gold: #d2ab56;
+  --highlight-gold: #2b2519;
+  --error-bg: #321d18;
+  --sharpen: #d6684f;
+  --complicate: #a2ad8a;
+  --bridge: #d2ab56;
+  --ground: #b7aa96;
+  --fam-read: #d6b366;   --fam-read-bg: #2e2617;
+  --fam-watch: #8fb0d2;  --fam-watch-bg: #1d2631;
+  --fam-listen: #a9b98a; --fam-listen-bg: #222a1a;
+  --fam-look: #e08d76;   --fam-look-bg: #33201b;
+  --fam-talk: #b4a2d6;   --fam-talk-bg: #272233;
+
+  /* the views mandala and its page (src/viewsdemo/viewsdemo.css) */
+  --vd-bg: var(--bg);
+  --vd-deep: var(--bg-deep);
+  --vd-panel: var(--panel);
+  --vd-field: var(--field);
+  --vd-ink: var(--ink);
+  --vd-soft: var(--ink-soft);
+  --vd-faded: var(--ink-faded);
+  --vd-rule: var(--rule);
+  --vd-rule-soft: var(--rule-soft);
+  --vd-accent: var(--accent);
+  --vd-accent-soft: var(--accent-fill-hover);
+  --vd-gold: var(--gold);
+  --vd-highlight: var(--highlight);
+  --vd-warn: var(--highlight-gold);
+  --vd-warn-ink: var(--ink-soft);
+  --vd-c1: #6fa79f; --vd-c2: #d8735e; --vd-c3: #86a6cf; --vd-c4: #caa24f;
+}
+:root[data-theme="dark"] body { background: var(--bg); }
+
+/* ---- controls ---- */
+:root[data-theme="dark"] .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-dark); }
+:root[data-theme="dark"] .btn.primary:hover:not(:disabled) { background: var(--accent-fill-hover); border-color: var(--accent-fill-hover); color: #fff; }
+:root[data-theme="dark"] .field,
+:root[data-theme="dark"] .nt-text,
+:root[data-theme="dark"] .nt-cand,
+:root[data-theme="dark"] .th-notes li,
+:root[data-theme="dark"] .th-chip-input,
+:root[data-theme="dark"] .tm-hunch-in,
+:root[data-theme="dark"] .prof-fine-grid select { background: var(--field); color: var(--ink); }
+:root[data-theme="dark"] .nt-text::placeholder { color: #6e6457; }
+:root[data-theme="dark"] .notice,
+:root[data-theme="dark"] .cr-empty { background: var(--highlight-gold); }
+:root[data-theme="dark"] .error { background: var(--error-bg); color: #e58b74; }
+:root[data-theme="dark"] .app.drawer-open .sidebar { box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .side-badge { background: var(--accent-fill); color: var(--on-dark); }
+:root[data-theme="dark"] .pm-view-toggle .btn.active { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-dark); }
+:root[data-theme="dark"] .set-delete:not(:disabled):hover { background: var(--accent-fill); }
+:root[data-theme="dark"] .qs-react.r-landed.on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-dark); }
+
+/* things that float: shadows go deeper so they still lift off a dark page */
+:root[data-theme="dark"] dialog.fb { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55); }
+:root[data-theme="dark"] dialog.fb::backdrop { background: rgba(0, 0, 0, 0.55); }
+:root[data-theme="dark"] .rd-backdrop { background: rgba(0, 0, 0, 0.55); }
+:root[data-theme="dark"] .rd { box-shadow: -12px 0 40px rgba(0, 0, 0, 0.45); }
+:root[data-theme="dark"][dir="rtl"] .rd { box-shadow: 12px 0 40px rgba(0, 0, 0, 0.45); }
+:root[data-theme="dark"] .tm-pop { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--rule); }
+:root[data-theme="dark"] .tm-sheet-card { box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--rule); }
+
+/* ---- thread ---- */
+:root[data-theme="dark"] .th-sig-moved.on { background: var(--accent-fill); color: var(--on-dark); }
+:root[data-theme="dark"] .th-sig-neutral.on,
+:root[data-theme="dark"] .th-sig-closed.on { color: var(--on-light); }
+:root[data-theme="dark"] .th-card-veil { background: rgba(35, 32, 27, 0.88); }
+:root[data-theme="dark"] .th-verdict.real { background: rgba(162, 173, 138, 0.1); }
+:root[data-theme="dark"] .th-chip.mine { background: var(--highlight-gold); }
+:root[data-theme="dark"] .th-chip-x:hover { background: var(--error-bg); }
+
+/* ---- Promenade: shelf and the tiled Mandala ----
+   The tiles keep their colours (Mandala.jsx dims the greyed ones itself); the
+   grout between them turns dark, like a real mosaic set in dark mortar. Labels
+   on light tiles stay dark ink (--on-light). */
+:root[data-theme="dark"] .pm-card.editorial { background: #201c17; }
+:root[data-theme="dark"] .pm-page { --grout: var(--bg); --on-dark: #fffaf0; }
+
+/* ---- Library: heat map, tooltip, reef and the reading mosaic ---- */
+:root[data-theme="dark"] .lib-wk-cell.t1 { background: #333a29; border-color: #3b4330; }
+:root[data-theme="dark"] .lib-wk-cell.t2 { background: #5b6648; border-color: #5b6648; }
+:root[data-theme="dark"] .lib-wk-cell.t3 { background: #8f9b73; border-color: #8f9b73; }
+:root[data-theme="dark"] .lib-tip { background: #ece4d5; color: #1a1612; }
+:root[data-theme="dark"] .cr-wrap { background: linear-gradient(180deg, #172022 0%, #1a1d1b 45%, var(--panel) 100%); }
+:root[data-theme="dark"] .cr-floor { stroke: #4a4234; }
+:root[data-theme="dark"] .cr-ground { opacity: 0.45; }
+:root[data-theme="dark"] .cr-shaft { opacity: 0.12; }
+:root[data-theme="dark"] .cr-halo { opacity: 0.6; }
+/* The floor the stones are laid on is a painting of packed earth; at night a
+   veil over it (build.js draws .rm-night just above the ground) keeps the
+   stones bright and the earth dark. */
+:root[data-theme="dark"] .rm-night { fill: rgba(16, 13, 10, 0.78); }
+:root[data-theme="dark"] .rm-piece:hover { filter: brightness(1.1) drop-shadow(0 0 2px rgba(0, 0, 0, 0.6)); }
+:root[data-theme="dark"] .rm-canvas.hl .rm-piece { opacity: 0.35; }
+:root[data-theme="dark"] .rm-topic.on { color: var(--on-light); }
+
+/* ---- views mandala (in-app) ---- */
+:root[data-theme="dark"] .vp,
+:root[data-theme="dark"] .vm { --ans-a: #5f968e; --ans-b: #cf6a55; --ans-mid: #5e564a; }
+:root[data-theme="dark"] .vm-ring-n { stroke: rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .vm-label.on .vm-badge { fill: var(--bg); }
+:root[data-theme="dark"] .vm-pick.on .vm-pick-n,
+:root[data-theme="dark"] .vm-pick-n.big { color: var(--bg); }
+
+/* ---- views on a thread (viewsdemo.css) ---- */
+:root[data-theme="dark"] .vd-tag,
+:root[data-theme="dark"] .vd-reasons > li::before { color: var(--on-light); }
+:root[data-theme="dark"] .vd-qi.on .vd-qi-n,
+:root[data-theme="dark"] .vd-ring-q .vd-qi-n { color: var(--bg); }
+:root[data-theme="dark"] .vd-mm-num.on text,
+:root[data-theme="dark"] .vd-mm-num:hover text,
+:root[data-theme="dark"] .vd-mm-num:focus-visible text { fill: var(--bg); }
+:root[data-theme="dark"] .vd-ask button { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-dark); }
+:root[data-theme="dark"] .vd-error { background: var(--error-bg); color: #e58b74; }
+:root[data-theme="dark"] .vd-line { background: linear-gradient(90deg, #4d4538, #2e2923 50%, #4d4538); }
+:root[data-theme="dark"] .vd-line::before,
+:root[data-theme="dark"] .vd-line::after { background: #6b6152; }
+:root[data-theme="dark"] .vd-src a { text-decoration-color: rgba(214, 104, 79, 0.45); }
+:root[data-theme="dark"] .vd-detail.sheet { box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--rule); }
+:root[data-theme="dark"] .vd-scrim { background: rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .vd-pop { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .vd-tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px var(--rule); }
+
+/* ---- reader ---- */
+:root[data-theme="dark"] .rd-embed { background: #000; }
+
+/* ---- sync badge (src/main.jsx) ---- */
+:root[data-theme="dark"] .sync-badge { background: var(--highlight-gold) !important; border-color: var(--gold) !important; color: var(--ink-soft) !important; }

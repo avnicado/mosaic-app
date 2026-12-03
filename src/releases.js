@@ -11,6 +11,16 @@
 
 export const RELEASES = [
   {
+    version: '0.12.0',
+    date: '2026-12-03',
+    title: 'Mosaic after dark',
+    summary: 'Mosaic now has a dark look, for reading at night. Light stays the default.',
+    changes: [
+      { kind: 'new', text: 'Settings has an Appearance choice: Light, Dark, or Match this device, which follows your phone or computer as it switches. Your choice follows you to every device.' },
+      { kind: 'new', text: 'Dark covers every page, in English and Hebrew: the Promenade Mandala, the views on a thread, your Library mosaic and reef, profiles and the reader.' },
+    ],
+  },
+  {
     version: '0.11.1',
     date: '2026-12-03',
     title: 'Profiles on your phone',

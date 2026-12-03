@@ -14,7 +14,8 @@ import { MEDIA } from '../media.js';
 import { t, tp, loc, useLang } from '../i18n/index.js';
 
 // Mosaic's own palette: its teal, coral, slate blue and ochre.
-const COLORS = ['#4f8079', '#b84a3c', '#3d5875', '#8a6a1f'];
+// #4f8079 #b84a3c #3d5875 #8a6a1f, as tokens (viewsdemo.css) so dark mode can lift them.
+const COLORS = ['var(--vd-c1)', 'var(--vd-c2)', 'var(--vd-c3)', 'var(--vd-c4)'];
 const colorOf = (map, id) => COLORS[Math.max(0, map.views.findIndex((v) => v.id === id)) % COLORS.length];
 
 function readUrl() {

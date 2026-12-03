@@ -344,4 +344,7 @@ export function tesseraHSL(hue, t, jitter = 0, hueJit = 0, sparkle = 0) {
   return { h, s, l };
 }
 export const hsl = (c) => `hsl(${c.h.toFixed(0)}, ${c.s.toFixed(0)}%, ${c.l.toFixed(0)}%)`;
-export const greyed = (c) => `hsl(${c.h.toFixed(0)}, 9%, ${clamp(c.l * 0.25 + 64, 70, 88).toFixed(0)}%)`;
+// Outside the lean, a tile goes pale grey; on a dark page it goes dim instead.
+export const greyed = (c, dark = false) => (dark
+  ? `hsl(${c.h.toFixed(0)}, 7%, ${clamp(c.l * 0.15 + 18, 20, 32).toFixed(0)}%)`
+  : `hsl(${c.h.toFixed(0)}, 9%, ${clamp(c.l * 0.25 + 64, 70, 88).toFixed(0)}%)`);

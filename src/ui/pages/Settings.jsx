@@ -6,6 +6,7 @@ import './settings.css';
 import { isOwner } from '../../session.js';
 import { FeedbackInbox } from '../feedback/Feedback.jsx';
 import { t, tp, loc, LANGUAGES, useLang, setLang } from '../../i18n/index.js';
+import { useThemeChoice, setTheme } from '../../theme.js';
 
 const DAY = 864e5;
 const DURATIONS = [1, 3, 6, 12];
@@ -30,6 +31,7 @@ export default function Settings() {
       <h1>{t('Settings')}</h1>
       <Sync />
       <Language />
+      <Appearance />
       {isOwner() && <People />}
       {isOwner() && <FeedbackInbox />}
       <Backup />
@@ -76,6 +78,25 @@ function Sync() {
           </div>
         )}
       </div>
+    </section>
+  );
+}
+
+// ---- appearance -------------------------------------------------------------------
+// Light is the parchment; dark is the same pages after dark; or follow the device.
+function Appearance() {
+  const choice = useThemeChoice();
+  const options = [['light', t('Light')], ['dark', t('Dark')], ['system', t('Match this device')]];
+  return (
+    <section className="section">
+      <div className="section-head"><h2>{t('Appearance')}</h2></div>
+      <span className="set-seg" role="radiogroup" aria-label={t('Appearance')}>
+        {options.map(([v, label]) => (
+          <button key={v} role="radio" aria-checked={choice === v}
+            className={choice === v ? 'on' : ''} onClick={() => setTheme(v)}>{label}</button>
+        ))}
+      </span>
+      <p className="set-help">{t('Light is Mosaic’s parchment. Dark is the same pages, for night. “Match this device” follows the light or dark setting of your phone or computer. Saved to your record, so it’s the same on each device.')}</p>
     </section>
   );
 }

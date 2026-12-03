@@ -17,6 +17,7 @@
   --vd-highlight: #f0e6cc;
   --vd-warn: #fbf3e2;
   --vd-warn-ink: #4a4038;
+  --vd-c1: #4f8079; --vd-c2: #b84a3c; --vd-c3: #3d5875; --vd-c4: #8a6a1f; /* a view's colour, by its order */
   --vd-serif: 'Fraunces', Georgia, serif;
   --vd-sans: 'Instrument Sans', -apple-system, 'Segoe UI', sans-serif;
   --vd-mono: 'JetBrains Mono', ui-monospace, monospace;

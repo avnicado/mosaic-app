@@ -338,6 +338,7 @@ export function buildReadingMosaic({ fields, links }) {
 
   return `<svg class="rm-svg" viewBox="0 0 ${VB_W} ${VB_H}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">` +
     CM_GROUND_DEFS + (patterns.length ? `<defs>${patterns.join('')}</defs>` : '') + `<use href="#cm-ground" transform="scale(1 ${(VB_H / 420).toFixed(4)})"/>` +
+    `<rect class="rm-night" width="${VB_W}" height="${VB_H}" fill="none"/>` + // dims the earth in dark mode (dark.css)
     seams.join('') + beds.join('') + tiles.join('') + icons.join('') + labelEls.join('') +
     `</svg>`;
 }

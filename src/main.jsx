@@ -4,21 +4,24 @@ import { boot, onSyncStatus, wipeLocal } from './sync.js';
 import { setSessionInfo } from './session.js';
 import { t, applyDocument, reloadLang } from './i18n/index.js';
 import './i18n/rtl.css';
+import { applyTheme, reloadTheme } from './theme.js';
+import './ui/dark.css';
 
 applyDocument(); // sign-in screens follow the last language used on this device
+applyTheme(); // and the last light or dark look
 
 const App = React.lazy(() => import('./ui/App.jsx'));
 
 const shell = {
   minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-  background: '#f5f0e6', color: '#1a1612', fontFamily: "'Instrument Sans', -apple-system, sans-serif", padding: 16,
+  background: 'var(--bg, #f5f0e6)', color: 'var(--ink, #1a1612)', fontFamily: "'Instrument Sans', -apple-system, sans-serif", padding: 16,
 };
-const field = { width: '100%', boxSizing: 'border-box', minHeight: 46, padding: '10px 12px', fontSize: 16, border: '1px solid #d4c9b4', borderRadius: 3, background: '#fffdf8', marginTop: 10 };
-const primary = { marginTop: 14, width: '100%', minHeight: 46, padding: '10px 12px', fontSize: 16, border: '1px solid #8f2418', background: '#8f2418', color: '#f5f0e6', borderRadius: 3, cursor: 'pointer' };
+const field = { width: '100%', boxSizing: 'border-box', minHeight: 46, padding: '10px 12px', fontSize: 16, border: '1px solid var(--rule, #d4c9b4)', borderRadius: 3, background: 'var(--field, #fffdf8)', color: 'var(--ink, #1a1612)', marginTop: 10 };
+const primary = { marginTop: 14, width: '100%', minHeight: 46, padding: '10px 12px', fontSize: 16, border: '1px solid var(--accent-fill, #8f2418)', background: 'var(--accent-fill, #8f2418)', color: '#f5f0e6', borderRadius: 3, cursor: 'pointer' };
 const title = { fontFamily: 'Fraunces, serif', fontWeight: 400, fontSize: 32, margin: '0 0 6px' };
-const sub = { color: '#8a7f72', fontSize: 14.5, margin: '0 0 8px', lineHeight: 1.5 };
-const err = { color: '#8f2418', fontSize: 14 };
-const link = { color: '#8f2418' };
+const sub = { color: 'var(--ink-faded, #8a7f72)', fontSize: 14.5, margin: '0 0 8px', lineHeight: 1.5 };
+const err = { color: 'var(--accent, #8f2418)', fontSize: 14 };
+const link = { color: 'var(--accent, #8f2418)' };
 
 async function post(url, body) {
   const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -179,6 +182,7 @@ function Root() {
     if (!session.authed) { setState({ phase: 'login', mode: session.mode, signup: !!session.signup && session.mode === 'password' }); return; }
     const r = await boot(session.user?.id || 'owner');
     reloadLang(); // the person's own choice, now that their record is here
+    reloadTheme();
     if (!r.ok) { setState({ phase: 'login', mode: session.mode, signup: !!session.signup && session.mode === 'password' }); return; }
     setState({ phase: 'app' });
   };
