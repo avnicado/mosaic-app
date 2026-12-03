@@ -224,24 +224,37 @@ function PartHead({ title, part, snap, own }) {
   );
 }
 
+// On a phone there's no hover to warn that a tap removes a line, so a tap only
+// picks the line and a second button takes it out.
+const touchOnly = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+
 function Summary({ snap, name, own }) {
   useSyncExternalStore(subscribeProfiles, getProfilesVersion);
+  const [picked, setPicked] = useState(null);
   const lines = snap.summary?.lines?.length ? snap.summary.lines : plainSummary(snap, name);
   const writing = own && summaryWriting();
+  const touch = own && touchOnly();
+  const tap = (l) => (touch ? setPicked(picked === l ? null : l) : flagLine(l));
   return (
     <section className="prof-section">
       <PartHead title={t('In short')} part="summary" snap={snap} own={own} />
       <div className="prof-summary">
         {lines.length
           ? <p>{lines.map((l, k) => (own
-            ? <button key={k} type="button" className="prof-line" title={t('Wrong? Click to have it rewritten.')} onClick={() => flagLine(l)}>{l}</button>
+            ? <button key={k} type="button" className={`prof-line${picked === l ? ' picked' : ''}`} title={touch ? undefined : t('Wrong? Click to have it rewritten.')} onClick={() => tap(l)}>{l}</button>
             : <span key={k} className="prof-line">{l}</span>)).reduce((acc, el, k) => (k ? [...acc, ' ', el] : [el]), [])}</p>
           : <p className="muted">{t('Nothing to summarise yet.')}</p>}
+        {touch && picked && lines.includes(picked) && (
+          <div className="prof-pick">
+            <button type="button" className="btn" onClick={() => { flagLine(picked); setPicked(null); }}>{t('This line is wrong')}</button>
+            <button type="button" className="btn link" onClick={() => setPicked(null)}>{t('Keep it')}</button>
+          </div>
+        )}
         <div className="prof-sumfoot">
           <span>{snap.summary ? t('Written by Mosaic from {name}’s record. Rewritten each week.', { name }) : t('Mosaic hasn’t written this summary yet.')}</span>
           {own && (writing
             ? <span className="prof-writing">{t('Writing…')}</span>
-            : <span>{t('You can’t edit it. Click a line that’s wrong and it’s rewritten without it.')} <button className="btn link" onClick={() => ensureSummary({ force: true })}>{t('Rewrite now')}</button></span>)}
+            : <span>{touch ? t('You can’t edit it. Tap a line that’s wrong and it’s rewritten without it.') : t('You can’t edit it. Click a line that’s wrong and it’s rewritten without it.')} <button className="btn link" onClick={() => ensureSummary({ force: true })}>{t('Rewrite now')}</button></span>)}
         </div>
       </div>
     </section>
@@ -310,7 +323,7 @@ function MosaicPart({ snap, name, own }) {
           }} />
       </div>
       {!p || L === 0
-        ? <p className="rm-hint">{L === 0 ? t('At Outline, each stone is one item, but nothing about it is shown.') : L === 3 ? t('Click a stone to see the item. Click a topic to light up everything that shares it.') : t('Click a stone to see its topics. Titles stay private at this level.')}</p>
+        ? <p className="rm-hint" data-scroll-hint={t('Scroll the floor sideways. ')}>{L === 0 ? t('At Outline, each stone is one item, but nothing about it is shown.') : L === 3 ? t('Click a stone to see the item. Click a topic to light up everything that shares it.') : t('Click a stone to see its topics. Titles stay private at this level.')}</p>
         : (
           <div className="rm-detail">
             <div className="rm-detail-body">

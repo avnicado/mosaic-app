@@ -53,6 +53,9 @@ export default {
   'Writing…': 'כותב…',
   'You can’t edit it. Click a line that’s wrong and it’s rewritten without it.': 'אי אפשר לערוך אותו. לחיצה על שורה לא נכונה תוריד אותה, והסיכום ייכתב מחדש בלעדיה.',
   'Rewrite now': 'לכתוב מחדש עכשיו',
+  'This line is wrong': 'השורה הזו לא נכונה',
+  'Keep it': 'להשאיר',
+  'You can’t edit it. Tap a line that’s wrong and it’s rewritten without it.': 'אי אפשר לערוך אותו. נגיעה בשורה לא נכונה תאפשר להוריד אותה, והסיכום ייכתב מחדש בלעדיה.',
 
   '✦ moved them': '✦ הזיז משהו',
   'opened': 'נפתח',

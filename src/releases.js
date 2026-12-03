@@ -11,6 +11,17 @@
 
 export const RELEASES = [
   {
+    version: '0.11.1',
+    date: '2026-12-03',
+    title: 'Profiles on your phone',
+    summary: 'Your profile and your friends’ now fit a phone screen properly.',
+    changes: [
+      { kind: 'better', text: 'On a phone, your profile shows your name first, then who can open it and how much they see, then the profile itself.' },
+      { kind: 'better', text: 'On a touch screen, tapping a summary line picks it, and a second button takes it out, so a stray tap can’t remove one.' },
+      { kind: 'better', text: 'Buttons, topics and settings on the profile are easier to tap, and typing a friend’s name no longer zooms the page.' },
+    ],
+  },
+  {
     version: '0.11.0',
     date: '2026-12-02',
     title: 'Profiles, for friends you add',

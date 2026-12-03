@@ -89,11 +89,33 @@ button.prof-line:hover { background: var(--highlight); text-decoration: line-thr
 .prof-fine-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 8px; }
 .prof-fine-grid select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 3px; background: #fffdf8; }
 
+button.prof-line.picked { background: var(--highlight); text-decoration: line-through; text-decoration-color: var(--accent); }
+.prof-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+
+/* One column: name and banner first, then the settings, then the profile itself. */
 @media (max-width: 960px) {
-  .prof-grid { grid-template-columns: 1fr; }
-  .prof-panel { position: static; order: -1; }
+  .prof-grid { grid-template-columns: 1fr; gap: 0; }
+  .prof-grid > .prof-body { display: contents; }
+  .prof-grid > .prof-body > * { order: 3; min-width: 0; }
+  .prof-grid > .prof-body > .prof-head { order: 0; }
+  .prof-grid > .prof-body > .prof-banner { order: 1; }
+  .prof-panel { position: static; order: 2; margin: 8px 0 4px; }
 }
 @media (max-width: 760px) {
-  .prof-head h1 { font-size: 28px; }
+  .prof-head { gap: 12px; }
+  .prof-head h1 { font-size: 26px; overflow-wrap: anywhere; }
+  .prof-avatar, .prof-avatar svg { width: 48px; height: 48px; }
   .prof-summary p { font-size: 17px; }
+  .prof-shead { flex-wrap: wrap; row-gap: 4px; }
+  .prof-lvtag { white-space: normal; }
+  .prof-chips { gap: 8px; }
+  .prof-chip { min-height: 34px; padding: 5px 12px; font-size: 14px; }
+  .prof-stats { gap: 16px 24px; }
+  .prof-quests { grid-template-columns: 1fr; }
+  .prof-radio label { min-height: 36px; }
+  .prof-friends li { min-height: 40px; }
+  .prof-add .field { font-size: 16px; min-width: 0; flex: 1; }
+  .prof-lv { padding: 10px 12px; }
+  .prof-fine-grid select { font-size: 16px; min-height: 36px; }
+  .prof-sumfoot { flex-direction: column; }
 }
