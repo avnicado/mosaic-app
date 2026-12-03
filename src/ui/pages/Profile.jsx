@@ -15,6 +15,7 @@ import { fieldsFrom, fieldHue, topicSlug, UNSORTED } from '../mosaic/model.js';
 import { tessera } from '../mosaic/geometry.js';
 import { buildReadingMosaic } from '../mosaic/build.js';
 import { currentUser } from '../../session.js';
+import { profilePath } from '../router.js';
 import { Icon } from '../icons.jsx';
 import { t, tp, loc } from '../../i18n/index.js';
 import '../mosaic/mosaic.css';
@@ -55,11 +56,28 @@ export default function Profile() {
           <ProfileView snap={snap} name={name} own />
         </div>
         <aside className="prof-panel">
+          <SharedWithYou shared={profiles.shared} />
           <Audience on={on} profiles={profiles} />
           <Levels lv={settings.lv} />
           <LeaveOut fields={fields} hidden={settings.hidden} />
         </aside>
       </div>
+    </div>
+  );
+}
+
+// Profiles friends have shared with you. Only shown when there's at least one.
+function SharedWithYou({ shared }) {
+  if (!shared?.length) return null;
+  return (
+    <div className="prof-card">
+      <h3>{t('Friends’ profiles')}</h3>
+      <ul className="prof-friends prof-shared">{shared.map((s) => (
+        <li key={s.owner.id}>
+          <a href={'#' + profilePath(s.owner.id)}>{s.owner.name}</a>
+          {s.updatedAt && <span className="prof-meta">{t('updated {date}', { date: shortDate(s.updatedAt) })}</span>}
+        </li>
+      ))}</ul>
     </div>
   );
 }

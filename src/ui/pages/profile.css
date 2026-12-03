@@ -75,6 +75,9 @@ button.prof-line:hover { background: var(--highlight); text-decoration: line-thr
 .prof-radio label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .prof-friends { list-style: none; padding: 0; margin: 0 0 8px; font-size: 14px; }
 .prof-friends li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+.prof-shared { margin: 0; }
+.prof-shared a { color: var(--ink); text-decoration: none; font-family: var(--serif); font-size: 15.5px; }
+.prof-shared a:hover { color: var(--accent); }
 .prof-add { display: flex; gap: 6px; }
 .prof-add .field { padding: 6px 10px; font-size: 14px; }
 .prof-lvls { display: flex; flex-direction: column; gap: 6px; }
