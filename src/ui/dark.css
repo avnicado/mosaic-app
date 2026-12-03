@@ -147,6 +147,8 @@
 :root[data-theme="dark"] .vd-detail.sheet { box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--rule); }
 :root[data-theme="dark"] .vd-scrim { background: rgba(0, 0, 0, 0.5); }
 :root[data-theme="dark"] .vd-pop { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+:root[data-theme="dark"] .vd-sw.pale { background: color-mix(in srgb, var(--vd-soft) 40%, transparent); }
+:root[data-theme="dark"] .vd-its .vd-sw.pale { background: color-mix(in srgb, var(--c) 42%, transparent); }
 :root[data-theme="dark"] .vd-tabs button[aria-selected="true"] { box-shadow: 0 0 0 1px var(--rule); }
 
 /* ---- reader ---- */

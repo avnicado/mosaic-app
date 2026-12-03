@@ -32,6 +32,7 @@
 // that plane leaves both stones their area.
 import React from 'react';
 import { t } from '../i18n/index.js';
+import { useDark } from '../theme.js';
 
 const RIM = 132, HUB = 30, C = 0;
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -283,6 +284,9 @@ export default function DemoMandala({ map, focus, onFocus, ring, onRing, onCell,
   const N = views.length, M = cruxes.length;
   const dealt = dealPieces(map, pieces);
   const g = stones(map, dealt.map((row) => row.map((list) => Math.max(1, list.length))));
+  // On a dark page a low opacity sinks into the ground, so the second answer
+  // and the faint (nothing found yet) stones are lifted to stay readable.
+  const dark = useDark();
   const pick = (id) => onFocus(focus === id ? null : id);
   const pickRing = (k) => onRing(ring === k ? null : k);
   const keys = (fn) => (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } };
@@ -306,7 +310,7 @@ export default function DemoMandala({ map, focus, onFocus, ring, onRing, onCell,
             {cruxes.map((c, k) => {
               const pos = c.positions[v.id] || 'mid';
               const fill = pos === 'mid' ? `url(#vd-hatch-${i})` : col;
-              const op = pos === 'left' ? 0.92 : pos === 'right' ? 0.26 : 1;
+              const op = pos === 'left' ? 0.92 : pos === 'right' ? (dark ? 0.42 : 0.26) : 1;
               const mine = dealt[k][i];
               return g.cells[k][i].parts.map((d, j) => {
                 const piece = mine[j];
@@ -314,7 +318,7 @@ export default function DemoMandala({ map, focus, onFocus, ring, onRing, onCell,
                 const what = piece ? `${piece.title}${piece.outlet ? ` (${piece.outlet})` : ''}` : pos === 'mid' ? answerText(c, pos) : t('no piece found yet');
                 return (
                   <path key={`${k}-${j}`} className={`vd-mm-cell ${empty ? 'empty' : ''} ${ring != null && ring !== k ? 'rdim' : ''} ${ring === k && on ? 'here' : ''}`}
-                    d={d} fill={fill} fillOpacity={empty ? op * 0.32 : op}
+                    d={d} fill={fill} fillOpacity={empty ? op * (dark ? 0.42 : 0.32) : op}
                     role="button" tabIndex={0}
                     aria-label={t('{view} on question {n}, {question}: {answer}. {piece} Open what to read on this question.', { view: v.name, n: k + 1, question: c.question, answer: answerText(c, pos), piece: piece ? t('Piece: {what}.', { what }) : '' })}
                     onClick={() => onCell(v.id, k)} onKeyDown={keys(() => onCell(v.id, k))}>
